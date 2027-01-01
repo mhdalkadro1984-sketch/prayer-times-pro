@@ -37,6 +37,7 @@ class MainActivity : AppCompatActivity() {
     private var lastAutoRefreshAttemptDate: String? = null
     private var lastAutoRefreshAttemptAtMillis: Long = 0L
     private var isFetchingPrayerTimes = false
+    private var lastLoadedCalculationSettings: PrayerCalculationSettings? = null
 
     companion object {
         private const val AUTO_REFRESH_RETRY_INTERVAL_MILLIS = 5 * 60 * 1000L
@@ -68,6 +69,9 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         binding.tvDate.text = "سيُحدَّد التاريخ حسب الموقع"
         binding.btnRefresh.setOnClickListener { loadPrayerTimes() }
+        binding.btnSettings.setOnClickListener {
+            startActivity(android.content.Intent(this, PrayerSettingsActivity::class.java))
+        }
         loadPrayerTimes()
     }
 
@@ -241,8 +245,32 @@ class MainActivity : AppCompatActivity() {
         locationTimeout = null
     }
 
+    private fun currentCalculationSettings(): PrayerCalculationSettings {
+        val prefs = getSharedPreferences(PrayerSettingsActivity.PREFERENCES_NAME, MODE_PRIVATE)
+        val school = if (prefs.getInt(PrayerSettingsActivity.KEY_ASR_SCHOOL, 0) == 1) {
+            PrayerCalculationSettings.AsrSchool.HANAFI
+        } else {
+            PrayerCalculationSettings.AsrSchool.STANDARD
+        }
+        val mode = if (prefs.getBoolean(PrayerSettingsActivity.KEY_MANUAL_TIMEZONE, false)) {
+            PrayerCalculationSettings.TimeZoneMode.MANUAL
+        } else {
+            PrayerCalculationSettings.TimeZoneMode.AUTOMATIC
+        }
+        return PrayerCalculationSettings(
+            methodId = prefs.getInt(
+                PrayerSettingsActivity.KEY_METHOD,
+                PrayerCalculationSettings.DEFAULT_METHOD_ID
+            ),
+            asrSchool = school,
+            timeZoneMode = mode,
+            manualTimeZoneId = prefs.getString(PrayerSettingsActivity.KEY_TIMEZONE_ID, null)
+        ).validated()
+    }
+
     private fun fetchPrayerTimes(location: Location) {
         if (isFetchingPrayerTimes) return
+        val calculationSettings = currentCalculationSettings()
         isFetchingPrayerTimes = true
         binding.btnRefresh.isEnabled = false
         binding.tvStatus.text = "جارٍ جلب مواقيت اليوم..."
@@ -254,7 +282,7 @@ class MainActivity : AppCompatActivity() {
                 // differs from the device's current location.
                 val url = URL(
                     "https://api.aladhan.com/v1/timings" +
-                        "?latitude=${location.latitude}&longitude=${location.longitude}&method=3"
+                        "?latitude=${location.latitude}&longitude=${location.longitude}&${calculationSettings.toApiQuery()}"
                 )
                 val connection = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
@@ -277,8 +305,14 @@ class MainActivity : AppCompatActivity() {
 
                 val data = JSONObject(response).getJSONObject("data")
                 val timings = data.getJSONObject("timings")
-                val timezoneId = data.getJSONObject("meta")
-                    .optString("timezone", TimeZone.getDefault().id)
+                val timezoneId = if (
+                    calculationSettings.timeZoneMode == PrayerCalculationSettings.TimeZoneMode.MANUAL
+                ) {
+                    requireNotNull(calculationSettings.manualTimeZoneId)
+                } else {
+                    data.getJSONObject("meta")
+                        .optString("timezone", TimeZone.getDefault().id)
+                }
                 val apiDate = data.optJSONObject("date")
                 val parsedApiDate = parseApiDate(apiDate)
                 val apiDateKey = parseApiDateKey(apiDate)
@@ -305,11 +339,14 @@ class MainActivity : AppCompatActivity() {
                         ).format(apiDate)
                     }
                     prayerTimeZoneId = timezoneId
+                    lastLoadedCalculationSettings = calculationSettings
                     displayedPrayerTimes = items
                     loadedDateKey = apiDateKey ?: dateKeyInTimeZone(timezoneId)
                     renderPrayerTimes(items, timezoneId)
-                    binding.tvStatus.text =
-                        "تم جلب المواقيت وفق طريقة رابطة العالم الإسلامي."
+                    val methodName = PrayerCalculationSettings.METHODS
+                        .firstOrNull { it.id == calculationSettings.methodId }?.nameArabic
+                        ?: "طريقة الحساب المختارة"
+                    binding.tvStatus.text = "تم جلب المواقيت وفق $methodName."
                 }
             } catch (_: Exception) {
                 runOnUiThread {
@@ -460,6 +497,13 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         mainHandler.removeCallbacks(clockTicker)
         mainHandler.post(clockTicker)
+        val currentSettings = currentCalculationSettings()
+        if (lastLoadedCalculationSettings != null &&
+            lastLoadedCalculationSettings != currentSettings &&
+            !isFetchingPrayerTimes
+        ) {
+            loadPrayerTimes()
+        }
     }
 
     override fun onPause() {
