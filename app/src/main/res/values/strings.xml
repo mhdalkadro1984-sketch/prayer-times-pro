@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">مواقيت الصلاة</string>
+    <string name="location_permission_title">إذن الموقع</string>
+    <string name="location_permission_message">يلزم السماح بالموقع لحساب مواقيت الصلاة للمدينة الحالية. يمكنك أيضاً استخدام الإعداد اليدوي لاحقاً.</string>
+</resources>
