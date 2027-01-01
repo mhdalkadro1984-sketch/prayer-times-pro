@@ -3,8 +3,11 @@ package com.example.mawaqitsalah
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -23,6 +26,10 @@ import org.json.JSONObject
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var activeLocationListener: LocationListener? = null
+    private var locationTimeout: Runnable? = null
+
     private val permissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -30,7 +37,7 @@ class MainActivity : AppCompatActivity() {
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
             loadPrayerTimes()
         } else {
-            binding.tvLocation.text = "تعذر تحديد الموقع — يلزم تفعيل إذن الموقع"
+            binding.tvLocation.text = "تعذر تحديد الموقع"
             binding.tvStatus.text = "اسمح بالوصول إلى الموقع لحساب المواقيت بدقة."
         }
     }
@@ -39,48 +46,173 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        val date = SimpleDateFormat("EEEE، d MMMM yyyy", Locale("ar")).format(Date())
-        binding.tvDate.text = date
+        binding.tvDate.text = SimpleDateFormat("EEEE، d MMMM yyyy", Locale("ar")).format(Date())
         binding.btnRefresh.setOnClickListener { loadPrayerTimes() }
         loadPrayerTimes()
     }
 
+    private fun hasLocationPermission(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
     private fun loadPrayerTimes() {
-        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (!fine && !coarse) {
-            permissionRequest.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        if (!hasLocationPermission()) {
+            permissionRequest.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
             return
         }
-        val location = lastKnownLocation()
-        if (location == null) {
-            binding.tvLocation.text = "تعذر قراءة الموقع الحالي"
-            binding.tvStatus.text = "فعّل خدمات الموقع ثم اضغط تحديث المواقيت."
+
+        val cached = lastKnownLocation()
+        if (cached != null) {
+            fetchPrayerTimes(cached)
+        } else {
+            requestCurrentLocation()
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun lastKnownLocation(): Location? {
+        val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+        val newest = manager.getProviders(true).asSequence().mapNotNull { provider ->
+            try {
+                manager.getLastKnownLocation(provider)
+            } catch (_: SecurityException) {
+                null
+            }
+        }.maxByOrNull { it.time }
+
+        // A very old cached position can produce prayer times for the wrong place.
+        return newest?.takeIf {
+            val age = System.currentTimeMillis() - it.time
+            age in 0..(15 * 60 * 1000L)
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun requestCurrentLocation() {
+        cancelLocationRequest()
+        val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+        val providers = manager.getProviders(true).filter {
+            it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER
+        }
+
+        if (providers.isEmpty()) {
+            binding.tvLocation.text = "خدمات الموقع غير مفعّلة"
+            binding.tvStatus.text = "فعّل GPS أو خدمة تحديد الموقع ثم أعد المحاولة."
             return
         }
-        binding.tvLocation.text = String.format(Locale.getDefault(), "الموقع: %.4f, %.4f", location.latitude, location.longitude)
+
+        binding.tvLocation.text = "جارٍ تحديد موقعك..."
+        binding.tvStatus.text = "قد يستغرق تحديد الموقع عدة ثوانٍ."
+        var bestLocation: Location? = null
+        lateinit var listener: LocationListener
+
+        fun finishRequest(result: Location?) {
+            manager.removeUpdates(listener)
+            if (activeLocationListener === listener) activeLocationListener = null
+            locationTimeout?.let(mainHandler::removeCallbacks)
+            locationTimeout = null
+
+            if (result != null) {
+                fetchPrayerTimes(result)
+            } else {
+                binding.tvLocation.text = "تعذر تحديد الموقع الحالي"
+                binding.tvStatus.text = "تحقق من تفعيل الموقع وحاول مجدداً."
+            }
+        }
+
+        listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                val previous = bestLocation
+                if (previous == null || location.accuracy < previous.accuracy) {
+                    bestLocation = location
+                }
+                if (location.accuracy <= 100f) finishRequest(location)
+            }
+
+            override fun onProviderEnabled(provider: String) = Unit
+            override fun onProviderDisabled(provider: String) = Unit
+            @Deprecated("Deprecated in Android")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+        }
+
+        activeLocationListener = listener
+        try {
+            providers.forEach { provider ->
+                manager.requestLocationUpdates(
+                    provider, 1000L, 0f, listener, Looper.getMainLooper()
+                )
+            }
+            val timeout = Runnable { finishRequest(bestLocation) }
+            locationTimeout = timeout
+            mainHandler.postDelayed(timeout, 15_000L)
+        } catch (_: SecurityException) {
+            finishRequest(null)
+        } catch (_: IllegalArgumentException) {
+            finishRequest(null)
+        }
+    }
+
+    private fun cancelLocationRequest() {
+        activeLocationListener?.let { listener ->
+            val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+            try {
+                manager.removeUpdates(listener)
+            } catch (_: SecurityException) {
+                // Permission may have been revoked while the request was active.
+            }
+        }
+        activeLocationListener = null
+        locationTimeout?.let(mainHandler::removeCallbacks)
+        locationTimeout = null
+    }
+
+    private fun fetchPrayerTimes(location: Location) {
+        binding.tvLocation.text = String.format(
+            Locale.getDefault(), "الموقع: %.4f, %.4f",
+            location.latitude, location.longitude
+        )
         binding.tvStatus.text = "جارٍ حساب مواقيت اليوم..."
+
         executor.execute {
             try {
                 val date = SimpleDateFormat("dd-MM-yyyy", Locale.US).format(Date())
-                val url = URL("https://api.aladhan.com/v1/timings/$date?latitude=${location.latitude}&longitude=${location.longitude}&method=3")
+                val url = URL(
+                    "https://api.aladhan.com/v1/timings/$date" +
+                        "?latitude=${location.latitude}&longitude=${location.longitude}&method=3"
+                )
                 val connection = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 10000
-                    readTimeout = 10000
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    setRequestProperty("Accept", "application/json")
                 }
                 val response = try {
                     val status = connection.responseCode
                     val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                    val body = stream.bufferedReader().use { it.readText() }
-                    if (status !in 200..299) throw IllegalStateException("Prayer service HTTP $status")
+                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (status !in 200..299) {
+                        throw IllegalStateException("Prayer service HTTP $status")
+                    }
                     body
                 } finally {
                     connection.disconnect()
                 }
+
                 val data = JSONObject(response).getJSONObject("data")
                 val timings = data.getJSONObject("timings")
-                val timezoneId = data.getJSONObject("meta").optString("timezone", TimeZone.getDefault().id)
+                val timezoneId = data.getJSONObject("meta")
+                    .optString("timezone", TimeZone.getDefault().id)
                 val items = listOf(
                     "الفجر" to timings.getString("Fajr"),
                     "الشروق" to timings.getString("Sunrise"),
@@ -89,27 +221,21 @@ class MainActivity : AppCompatActivity() {
                     "المغرب" to timings.getString("Maghrib"),
                     "العشاء" to timings.getString("Isha")
                 )
+
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     renderPrayerTimes(items, timezoneId)
-                    binding.tvStatus.text = "تم جلب المواقيت وفق طريقة رابطة العالم الإسلامي."
+                    binding.tvStatus.text =
+                        "تم جلب المواقيت وفق طريقة رابطة العالم الإسلامي."
                 }
-            } catch (error: Exception) {
+            } catch (_: Exception) {
                 runOnUiThread {
-                    binding.tvStatus.text = "تعذر جلب المواقيت. تحقق من الإنترنت وحاول مجدداً."
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    binding.tvStatus.text =
+                        "تعذر جلب المواقيت. تحقق من الإنترنت وحاول مجدداً."
                 }
             }
         }
-    }
-
-    @Suppress("MissingPermission")
-    private fun lastKnownLocation(): Location? {
-        val manager = getSystemService(LOCATION_SERVICE) as LocationManager
-        val providers = manager.getProviders(true)
-        val newest = providers.asSequence().mapNotNull { provider ->
-            try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
-        }.maxByOrNull { it.time }
-        val maxAgeMillis = 2 * 60 * 60 * 1000L
-        return newest?.takeIf { System.currentTimeMillis() - it.time <= maxAgeMillis }
     }
 
     private fun renderPrayerTimes(items: List<Pair<String, String>>, timezoneId: String) {
@@ -119,12 +245,13 @@ class MainActivity : AppCompatActivity() {
             val card = MaterialCardView(this).apply {
                 radius = 18f
                 cardElevation = 1f
-                setCardBackgroundColor(if (index % 2 == 0) 0xFFFFFFFF.toInt() else 0xFFF0F5F1.toInt())
-                val params = android.widget.LinearLayout.LayoutParams(
+                setCardBackgroundColor(
+                    if (index % 2 == 0) 0xFFFFFFFF.toInt() else 0xFFF0F5F1.toInt()
+                )
+                layoutParams = android.widget.LinearLayout.LayoutParams(
                     android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = 8 }
-                layoutParams = params
             }
             val row = android.widget.LinearLayout(this).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
@@ -150,6 +277,7 @@ class MainActivity : AppCompatActivity() {
             card.addView(row)
             binding.prayerList.addView(card)
         }
+
         val zone = TimeZone.getTimeZone(timezoneId)
         val now = java.util.Calendar.getInstance(zone)
         val currentMinutes = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
@@ -173,6 +301,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        cancelLocationRequest()
         executor.shutdownNow()
         super.onDestroy()
     }
