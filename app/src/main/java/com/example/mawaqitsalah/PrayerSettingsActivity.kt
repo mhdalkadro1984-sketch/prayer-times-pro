@@ -20,6 +20,9 @@ class PrayerSettingsActivity : AppCompatActivity() {
         const val KEY_ASR_SCHOOL = "asr_school"
         const val KEY_MANUAL_TIMEZONE = "manual_timezone_enabled"
         const val KEY_TIMEZONE_ID = "manual_timezone_id"
+        const val KEY_MANUAL_CITY = "manual_city_enabled"
+        const val KEY_CITY = "manual_city"
+        const val KEY_COUNTRY = "manual_country"
     }
 
     private val horizontalPadding = 22
@@ -41,6 +44,34 @@ class PrayerSettingsActivity : AppCompatActivity() {
             setTextColor(0xFF0B3D32.toInt())
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
+
+        root.addView(label("الموقع"))
+        val manualCity = CheckBox(this).apply {
+            text = "اختيار البلد والمدينة يدوياً بدلاً من GPS"
+            isChecked = prefs.getBoolean(KEY_MANUAL_CITY, false)
+            setTextColor(0xFF173D30.toInt())
+        }
+        root.addView(manualCity)
+        val cityInput = EditText(this).apply {
+            hint = "اسم المدينة، مثال: Damascus"
+            setSingleLine(true)
+            setText(prefs.getString(KEY_CITY, ""))
+            isEnabled = manualCity.isChecked
+            textSize = 15f
+        }
+        val countryInput = EditText(this).apply {
+            hint = "اسم البلد، مثال: Syria"
+            setSingleLine(true)
+            setText(prefs.getString(KEY_COUNTRY, ""))
+            isEnabled = manualCity.isChecked
+            textSize = 15f
+        }
+        manualCity.setOnCheckedChangeListener { _, checked ->
+            cityInput.isEnabled = checked
+            countryInput.isEnabled = checked
+        }
+        root.addView(cityInput)
+        root.addView(countryInput)
 
         root.addView(label("طريقة حساب الصلاة"))
         val methodNames = PrayerCalculationSettings.METHODS.map { it.nameArabic }
@@ -89,7 +120,14 @@ class PrayerSettingsActivity : AppCompatActivity() {
             text = "حفظ الإعدادات"
             setOnClickListener {
                 val method = PrayerCalculationSettings.METHODS[methodSpinner.selectedItemPosition]
+                val city = cityInput.text.toString().trim()
+                val country = countryInput.text.toString().trim()
                 val timezone = timezoneInput.text.toString().trim()
+                if (manualCity.isChecked && (city.isBlank() || country.isBlank())) {
+                    if (city.isBlank()) cityInput.error = "أدخل اسم المدينة"
+                    if (country.isBlank()) countryInput.error = "أدخل اسم البلد"
+                    return@setOnClickListener
+                }
                 if (manualTimezone.isChecked &&
                     (timezone.isBlank() || java.util.TimeZone.getTimeZone(timezone).id != timezone)
                 ) {
@@ -99,6 +137,9 @@ class PrayerSettingsActivity : AppCompatActivity() {
                 prefs.edit()
                     .putInt(KEY_METHOD, method.id)
                     .putInt(KEY_ASR_SCHOOL, schoolSpinner.selectedItemPosition)
+                    .putBoolean(KEY_MANUAL_CITY, manualCity.isChecked)
+                    .putString(KEY_CITY, city)
+                    .putString(KEY_COUNTRY, country)
                     .putBoolean(KEY_MANUAL_TIMEZONE, manualTimezone.isChecked)
                     .putString(KEY_TIMEZONE_ID, timezone)
                     .apply()
