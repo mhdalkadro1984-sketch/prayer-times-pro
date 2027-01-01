@@ -104,6 +104,13 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"/>
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSettings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="إعدادات المواقيت"
+            android:textSize="15sp"
+            android:layout_marginTop="18dp" />
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnRefresh"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
