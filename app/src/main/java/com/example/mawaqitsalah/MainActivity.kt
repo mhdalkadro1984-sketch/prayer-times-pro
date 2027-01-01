@@ -117,9 +117,18 @@ class MainActivity : AppCompatActivity() {
         var bestLocation: Location? = null
         lateinit var listener: LocationListener
 
+        var requestFinished = false
         fun finishRequest(result: Location?) {
-            manager.removeUpdates(listener)
-            if (activeLocationListener === listener) activeLocationListener = null
+            // Location providers may deliver callbacks after timeout or after a
+            // better fix has already completed this request. Finish exactly once.
+            if (requestFinished || activeLocationListener !== listener) return
+            requestFinished = true
+            activeLocationListener = null
+            try {
+                manager.removeUpdates(listener)
+            } catch (_: SecurityException) {
+                // Permission may have been revoked while the request was active.
+            }
             locationTimeout?.let(mainHandler::removeCallbacks)
             locationTimeout = null
 
@@ -157,9 +166,9 @@ class MainActivity : AppCompatActivity() {
             locationTimeout = timeout
             mainHandler.postDelayed(timeout, 15_000L)
         } catch (_: SecurityException) {
-            finishRequest(null)
+            finishRequest(bestLocation)
         } catch (_: IllegalArgumentException) {
-            finishRequest(null)
+            finishRequest(bestLocation)
         }
     }
 
