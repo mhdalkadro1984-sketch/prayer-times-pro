@@ -19,6 +19,7 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
+import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
@@ -397,7 +398,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateNextPrayerUi() {
         if (displayedPrayerTimes.isEmpty()) return
-        val now = Calendar.getInstance(TimeZone.getTimeZone(prayerTimeZoneId))
+        val now = GregorianCalendar(TimeZone.getTimeZone(prayerTimeZoneId), Locale.US)
         val currentSeconds = now.get(Calendar.HOUR_OF_DAY) * 3600 +
             now.get(Calendar.MINUTE) * 60 + now.get(Calendar.SECOND)
         val next = PrayerTimeRules.nextPrayer(displayedPrayerTimes, currentSeconds)
@@ -433,7 +434,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshPrayerTimesIfDateChanged() {
         val loadedDate = loadedDateKey ?: return
         val today = dateKeyInTimeZone(prayerTimeZoneId)
-        if (today != loadedDate && lastAutoRefreshDate != today) {
+        if (today != loadedDate && lastAutoRefreshDate != today && !isFetchingPrayerTimes) {
             lastAutoRefreshDate = today
             loadPrayerTimes()
         }
