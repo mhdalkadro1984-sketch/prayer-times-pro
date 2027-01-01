@@ -34,6 +34,7 @@ class MainActivity : AppCompatActivity() {
     private var prayerTimeZoneId: String = TimeZone.getDefault().id
     private var loadedDateKey: String? = null
     private var lastAutoRefreshDate: String? = null
+    private var isFetchingPrayerTimes = false
 
     private val clockTicker = object : Runnable {
         override fun run() {
@@ -75,6 +76,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadPrayerTimes() {
+        if (isFetchingPrayerTimes) return
         cancelLocationRequest()
         if (!hasLocationPermission()) {
             permissionRequest.launch(
@@ -232,6 +234,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fetchPrayerTimes(location: Location) {
+        if (isFetchingPrayerTimes) return
+        isFetchingPrayerTimes = true
+        binding.btnRefresh.isEnabled = false
         binding.tvLocation.text = String.format(
             Locale.getDefault(), "الموقع: %.4f, %.4f • الدقة ±%.0f م",
             location.latitude, location.longitude, location.accuracy
@@ -270,7 +275,9 @@ class MainActivity : AppCompatActivity() {
                 val timings = data.getJSONObject("timings")
                 val timezoneId = data.getJSONObject("meta")
                     .optString("timezone", TimeZone.getDefault().id)
-                val parsedApiDate = parseApiDate(data.optJSONObject("date"))
+                val apiDate = data.optJSONObject("date")
+                val parsedApiDate = parseApiDate(apiDate)
+                val apiDateKey = parseApiDateKey(apiDate)
                 val items = listOf(
                     "الفجر" to timings.getString("Fajr"),
                     "الشروق" to timings.getString("Sunrise"),
@@ -282,6 +289,8 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    isFetchingPrayerTimes = false
+                    binding.btnRefresh.isEnabled = true
                     parsedApiDate?.let { apiDate ->
                         binding.tvDate.text = SimpleDateFormat(
                             "EEEE، d MMMM yyyy", Locale("ar")
@@ -289,7 +298,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     prayerTimeZoneId = timezoneId
                     displayedPrayerTimes = items
-                    loadedDateKey = dateKeyInTimeZone(timezoneId)
+                    loadedDateKey = apiDateKey ?: dateKeyInTimeZone(timezoneId)
                     renderPrayerTimes(items, timezoneId)
                     binding.tvStatus.text =
                         "تم جلب المواقيت وفق طريقة رابطة العالم الإسلامي."
@@ -297,11 +306,26 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    isFetchingPrayerTimes = false
+                    binding.btnRefresh.isEnabled = true
                     binding.tvStatus.text =
                         "تعذر جلب المواقيت. تحقق من الإنترنت وحاول مجدداً."
                 }
             }
         }
+    }
+
+    private fun parseApiDateKey(date: JSONObject?): String? {
+        val raw = date?.optJSONObject("gregorian")?.optString("date").orEmpty()
+        if (raw.isBlank()) return null
+        val parsed = try {
+            SimpleDateFormat("dd-MM-yyyy", Locale.US).apply {
+                isLenient = false
+            }.parse(raw)
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(parsed)
     }
 
     private fun parseApiDate(date: JSONObject?): Date? {
