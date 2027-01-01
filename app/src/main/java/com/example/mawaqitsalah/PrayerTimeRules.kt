@@ -42,11 +42,15 @@ internal object PrayerTimeRules {
             if (name == "الشروق") return@mapNotNull null
             val cleanTime = rawTime.substringBefore(' ').trim()
             val parts = cleanTime.split(':')
-            if (parts.size < 2) return@mapNotNull null
+            if (parts.size !in 2..3) return@mapNotNull null
             val hour = parts[0].toIntOrNull() ?: return@mapNotNull null
             val minute = parts[1].toIntOrNull() ?: return@mapNotNull null
             if (hour !in 0..23 || minute !in 0..59) return@mapNotNull null
-            val second = parts.getOrNull(2)?.toIntOrNull() ?: 0
+            val second = if (parts.size == 3) {
+                parts[2].toIntOrNull() ?: return@mapNotNull null
+            } else {
+                0
+            }
             if (second !in 0..59) return@mapNotNull null
             Triple(name, cleanTime, hour * 3600 + minute * 60 + second)
         }.sortedBy { it.third }
