@@ -17,7 +17,6 @@ import com.google.android.material.card.MaterialCardView
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
@@ -46,7 +45,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.tvDate.text = SimpleDateFormat("EEEE، d MMMM yyyy", Locale("ar")).format(Date())
+        binding.tvDate.text = "سيُحدَّد التاريخ حسب الموقع"
         binding.btnRefresh.setOnClickListener { loadPrayerTimes() }
         loadPrayerTimes()
     }
@@ -83,27 +82,37 @@ class MainActivity : AppCompatActivity() {
     @Suppress("MissingPermission")
     private fun lastKnownLocation(): Location? {
         val manager = getSystemService(LOCATION_SERVICE) as LocationManager
-        val newest = manager.getProviders(true).asSequence().mapNotNull { provider ->
+        val now = System.currentTimeMillis()
+        val providers = try {
+            manager.getProviders(true)
+        } catch (_: SecurityException) {
+            return null
+        }
+        // Reject stale or low-quality fixes rather than silently calculating
+        // timings for a potentially distant or outdated location.
+        return providers.asSequence().mapNotNull { provider ->
             try {
                 manager.getLastKnownLocation(provider)
             } catch (_: SecurityException) {
                 null
             }
+        }.filter { location ->
+            val age = now - location.time
+            val accuracy = location.accuracy
+            age in 0..(15 * 60 * 1000L) && accuracy > 0f && accuracy <= 10_000f
         }.maxByOrNull { it.time }
-
-        // A very old cached position can produce prayer times for the wrong place.
-        return newest?.takeIf {
-            val age = System.currentTimeMillis() - it.time
-            age in 0..(15 * 60 * 1000L)
-        }
     }
 
     @Suppress("MissingPermission")
     private fun requestCurrentLocation() {
         cancelLocationRequest()
         val manager = getSystemService(LOCATION_SERVICE) as LocationManager
-        val providers = manager.getProviders(true).filter {
-            it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER
+        val providers = try {
+            manager.getProviders(true).filter {
+                it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER
+            }
+        } catch (_: SecurityException) {
+            emptyList()
         }
 
         if (providers.isEmpty()) {
@@ -142,11 +151,13 @@ class MainActivity : AppCompatActivity() {
 
         listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
+                val accuracy = location.accuracy
+                if (accuracy <= 0f) return
                 val previous = bestLocation
-                if (previous == null || location.accuracy < previous.accuracy) {
+                if (previous == null || accuracy < previous.accuracy) {
                     bestLocation = location
                 }
-                if (location.accuracy <= 100f) finishRequest(location)
+                if (accuracy <= 100f) finishRequest(location)
             }
 
             override fun onProviderEnabled(provider: String) = Unit
@@ -204,6 +215,7 @@ class MainActivity : AppCompatActivity() {
                 )
                 val connection = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
+                    instanceFollowRedirects = true
                     connectTimeout = 15000
                     readTimeout = 15000
                     setRequestProperty("Accept", "application/json")
@@ -224,14 +236,7 @@ class MainActivity : AppCompatActivity() {
                 val timings = data.getJSONObject("timings")
                 val timezoneId = data.getJSONObject("meta")
                     .optString("timezone", TimeZone.getDefault().id)
-                val apiReadableDate = data.optJSONObject("date")?.optString("readable").orEmpty()
-                val parsedApiDate = try {
-                    SimpleDateFormat("dd MMM yyyy", Locale.US).apply {
-                        isLenient = false
-                    }.parse(apiReadableDate)
-                } catch (_: Exception) {
-                    null
-                }
+                val parsedApiDate = parseApiDate(data.optJSONObject("date"))
                 val items = listOf(
                     "الفجر" to timings.getString("Fajr"),
                     "الشروق" to timings.getString("Sunrise"),
@@ -260,6 +265,25 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun parseApiDate(date: JSONObject?): Date? {
+        val candidates = listOf(
+            "dd MMM yyyy" to date?.optString("readable").orEmpty(),
+            "dd-MM-yyyy" to date?.optJSONObject("gregorian")?.optString("date").orEmpty()
+        )
+        candidates.forEach { (pattern, value) ->
+            if (value.isBlank()) return@forEach
+            val parsed = try {
+                SimpleDateFormat(pattern, Locale.US).apply {
+                    isLenient = false
+                }.parse(value)
+            } catch (_: Exception) {
+                null
+            }
+            if (parsed != null) return parsed
+        }
+        return null
     }
 
     private fun renderPrayerTimes(items: List<Pair<String, String>>, timezoneId: String) {
@@ -314,8 +338,8 @@ class MainActivity : AppCompatActivity() {
                 item.first to (hour * 60 + minute)
             } else null
         }
-        val next = upcoming.firstOrNull { it.second > currentMinutes } ?: upcoming.firstOrNull()
-        val isTomorrow = upcoming.none { it.second > currentMinutes }
+        val next = upcoming.firstOrNull { it.second >= currentMinutes } ?: upcoming.firstOrNull()
+        val isTomorrow = upcoming.none { it.second >= currentMinutes }
         binding.tvNextPrayer.text = next?.first?.let {
             if (isTomorrow) "الصلاة القادمة غداً: $it" else "الصلاة القادمة: $it"
         } ?: "مواقيت الصلاة"

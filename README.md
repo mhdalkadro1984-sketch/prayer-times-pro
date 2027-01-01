@@ -1,15 +1,25 @@
 # Prayer Times Pro
 
-Android application built with Kotlin and Android Views.
+تطبيق Android بلغة Kotlin وواجهة عربية من اليمين إلى اليسار.
 
-## Build
-Requires JDK 17 and Gradle 8.2 or newer.
+## البناء
+- JDK 17
+- Gradle 8.2 أو أحدث
 
 ```bash
 gradle --no-daemon :app:assembleDebug
 ```
 
-The current implementation requests location permission and retrieves daily prayer timings from the AlAdhan API using the Muslim World League calculation method. An internet connection and an available last-known device location are required.
+## الوظائف الحالية
+- طلب إذن الموقع من نظام Android.
+- استخدام موقع مخزّن حديث لا يتجاوز عمره 15 دقيقة، بشرط أن تكون دقته المعلنة 10 كيلومترات أو أفضل.
+- عند عدم توفر موقع مخزّن مناسب، طلب موقع حديث من GPS أو مزوّد الشبكة بمهلة تصل إلى 15 ثانية.
+- جلب مواقيت الفجر والشروق والظهر والعصر والمغرب والعشاء من AlAdhan بإحداثيات الموقع، باستخدام طريقة رابطة العالم الإسلامي (method=3).
+- عرض الصلاة القادمة حسب المنطقة الزمنية التي تعيدها الخدمة.
 
-## Important
-Prayer calculation conventions differ by country and authority. The calculation method and local offsets should be configurable before treating results as an official local timetable.
+يتطلب جلب المواقيت اتصالاً بالإنترنت. قد تختلف النتائج عن جداول المساجد أو الجهات الرسمية بسبب اختلاف طرق الحساب والتعديلات المحلية.
+
+## حدود النسخة الحالية
+هذه نسخة تطوير أولية وليست إصداراً نهائياً. لم تُختبر بعد على أجهزة فعلية، ولا تتضمن حالياً اختيار طريقة الحساب أو المذهب، التنبيهات والأذان، القبلة، التقويم الهجري، أو التخزين دون اتصال. يلزم التحقق من المواقيت مقابل مرجع محلي موثوق قبل الاعتماد عليها.
+
+ملف Debug الناتج مناسب للاختبار، وليس بديلاً عن بناء Release وتوقيعه بمفتاح نشر مخصص.
