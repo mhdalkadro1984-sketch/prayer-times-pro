@@ -1,0 +1,150 @@
+package com.example.mawaqitsalah
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.os.Bundle
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import com.example.mawaqitsalah.databinding.ActivityMainBinding
+import com.google.android.material.card.MaterialCardView
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.Executors
+import org.json.JSONObject
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityMainBinding
+    private val executor = Executors.newSingleThreadExecutor()
+    private val permissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+            loadPrayerTimes()
+        } else {
+            binding.tvLocation.text = "تعذر تحديد الموقع — يلزم تفعيل إذن الموقع"
+            binding.tvStatus.text = "اسمح بالوصول إلى الموقع لحساب المواقيت بدقة."
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        val date = SimpleDateFormat("EEEE، d MMMM yyyy", Locale("ar")).format(Date())
+        binding.tvDate.text = date
+        binding.btnRefresh.setOnClickListener { loadPrayerTimes() }
+        loadPrayerTimes()
+    }
+
+    private fun loadPrayerTimes() {
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            permissionRequest.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            return
+        }
+        val location = lastKnownLocation()
+        if (location == null) {
+            binding.tvLocation.text = "تعذر قراءة الموقع الحالي"
+            binding.tvStatus.text = "فعّل خدمات الموقع ثم اضغط تحديث المواقيت."
+            return
+        }
+        binding.tvLocation.text = String.format(Locale.getDefault(), "الموقع: %.4f, %.4f", location.latitude, location.longitude)
+        binding.tvStatus.text = "جارٍ حساب مواقيت اليوم..."
+        executor.execute {
+            try {
+                val date = SimpleDateFormat("dd-MM-yyyy", Locale.US).format(Date())
+                val url = URL("https://api.aladhan.com/v1/timings/$date?latitude=${location.latitude}&longitude=${location.longitude}&method=3")
+                val connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                }
+                val response = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val timings = JSONObject(response).getJSONObject("data").getJSONObject("timings")
+                val items = listOf(
+                    "الفجر" to timings.getString("Fajr"),
+                    "الشروق" to timings.getString("Sunrise"),
+                    "الظهر" to timings.getString("Dhuhr"),
+                    "العصر" to timings.getString("Asr"),
+                    "المغرب" to timings.getString("Maghrib"),
+                    "العشاء" to timings.getString("Isha")
+                )
+                runOnUiThread {
+                    renderPrayerTimes(items)
+                    binding.tvStatus.text = "تم جلب المواقيت وفق طريقة رابطة العالم الإسلامي."
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    binding.tvStatus.text = "تعذر جلب المواقيت. تحقق من الإنترنت وحاول مجدداً."
+                }
+            }
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun lastKnownLocation(): Location? {
+        val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+        val providers = manager.getProviders(true)
+        return providers.asSequence().mapNotNull { provider ->
+            try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
+        }.maxByOrNull { it.time }
+    }
+
+    private fun renderPrayerTimes(items: List<Pair<String, String>>) {
+        binding.prayerList.removeAllViews()
+        items.forEachIndexed { index, (name, rawTime) ->
+            val time = rawTime.substringBefore(" ")
+            val card = MaterialCardView(this).apply {
+                radius = 18f
+                cardElevation = 1f
+                setCardBackgroundColor(if (index % 2 == 0) 0xFFFFFFFF.toInt() else 0xFFF0F5F1.toInt())
+                val params = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = 8 }
+                layoutParams = params
+            }
+            val row = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                setPadding(18, 17, 18, 17)
+                layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            val title = TextView(this).apply {
+                text = name
+                textSize = 17f
+                setTextColor(0xFF173D30.toInt())
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            }
+            val value = TextView(this).apply {
+                text = time
+                textSize = 18f
+                setTextColor(0xFF137A5B.toInt())
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                gravity = android.view.Gravity.END
+            }
+            row.addView(title, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(value)
+            card.addView(row)
+            binding.prayerList.addView(card)
+        }
+        binding.tvNextPrayer.text = "مواقيت الصلاة لهذا اليوم"
+        binding.tvNextTime.text = items.firstOrNull()?.second ?: "--:--"
+    }
+
+    override fun onDestroy() {
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+}
