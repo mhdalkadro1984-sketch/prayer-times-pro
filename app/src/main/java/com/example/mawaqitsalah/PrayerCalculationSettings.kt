@@ -85,6 +85,7 @@ internal data class PrayerCalculationSettings(
             CalculationMethod(14, "روسيا"),
             CalculationMethod(15, "لجنة رؤية الهلال"),
             CalculationMethod(16, "دبي"),
+            CalculationMethod(17, "ماليزيا - JAKIM"),
             CalculationMethod(18, "تونس"),
             CalculationMethod(19, "الجزائر"),
             CalculationMethod(20, "إندونيسيا"),
