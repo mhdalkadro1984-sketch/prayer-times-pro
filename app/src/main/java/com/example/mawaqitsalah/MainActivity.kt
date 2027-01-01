@@ -34,8 +34,13 @@ class MainActivity : AppCompatActivity() {
     private var displayedPrayerTimes: List<Pair<String, String>> = emptyList()
     private var prayerTimeZoneId: String = TimeZone.getDefault().id
     private var loadedDateKey: String? = null
-    private var lastAutoRefreshDate: String? = null
+    private var lastAutoRefreshAttemptDate: String? = null
+    private var lastAutoRefreshAttemptAtMillis: Long = 0L
     private var isFetchingPrayerTimes = false
+
+    companion object {
+        private const val AUTO_REFRESH_RETRY_INTERVAL_MILLIS = 5 * 60 * 1000L
+    }
 
     private val clockTicker = object : Runnable {
         override fun run() {
@@ -434,8 +439,17 @@ class MainActivity : AppCompatActivity() {
     private fun refreshPrayerTimesIfDateChanged() {
         val loadedDate = loadedDateKey ?: return
         val today = dateKeyInTimeZone(prayerTimeZoneId)
-        if (today != loadedDate && lastAutoRefreshDate != today && !isFetchingPrayerTimes) {
-            lastAutoRefreshDate = today
+        val nowMillis = System.currentTimeMillis()
+        val isNewDateAttempt = lastAutoRefreshAttemptDate != today
+        val retryIntervalElapsed = nowMillis - lastAutoRefreshAttemptAtMillis >=
+            AUTO_REFRESH_RETRY_INTERVAL_MILLIS
+        if (today != loadedDate && !isFetchingPrayerTimes &&
+            (isNewDateAttempt || retryIntervalElapsed)
+        ) {
+            // Retry failed midnight refreshes at a bounded interval instead of
+            // either retrying every second or remaining stale for the whole day.
+            lastAutoRefreshAttemptDate = today
+            lastAutoRefreshAttemptAtMillis = nowMillis
             loadPrayerTimes()
         }
     }
