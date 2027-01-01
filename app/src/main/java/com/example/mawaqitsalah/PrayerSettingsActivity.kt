@@ -152,7 +152,10 @@ class PrayerSettingsActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = 18 })
 
-        setContentView(root)
+        setContentView(android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        })
     }
 
     private fun label(value: String) = TextView(this).apply {
