@@ -70,6 +70,15 @@
                     android:gravity="center"
                     android:layout_marginTop="8dp"/>
                 <TextView
+                    android:id="@+id/tvCountdown"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="المتبقي: --:--:--"
+                    android:textColor="#D8E9DF"
+                    android:textSize="14sp"
+                    android:gravity="center"
+                    android:layout_marginTop="6dp"/>
+                <TextView
                     android:id="@+id/tvStatus"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
