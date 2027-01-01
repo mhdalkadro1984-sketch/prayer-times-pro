@@ -195,9 +195,11 @@ class MainActivity : AppCompatActivity() {
 
         executor.execute {
             try {
-                val date = SimpleDateFormat("dd-MM-yyyy", Locale.US).format(Date())
+                // Let AlAdhan resolve "today" for the supplied coordinates.
+                // Using the phone's calendar date can be wrong when its timezone
+                // differs from the device's current location.
                 val url = URL(
-                    "https://api.aladhan.com/v1/timings/$date" +
+                    "https://api.aladhan.com/v1/timings" +
                         "?latitude=${location.latitude}&longitude=${location.longitude}&method=3"
                 )
                 val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -222,6 +224,14 @@ class MainActivity : AppCompatActivity() {
                 val timings = data.getJSONObject("timings")
                 val timezoneId = data.getJSONObject("meta")
                     .optString("timezone", TimeZone.getDefault().id)
+                val apiReadableDate = data.optJSONObject("date")?.optString("readable").orEmpty()
+                val parsedApiDate = try {
+                    SimpleDateFormat("dd MMM yyyy", Locale.US).apply {
+                        isLenient = false
+                    }.parse(apiReadableDate)
+                } catch (_: Exception) {
+                    null
+                }
                 val items = listOf(
                     "الفجر" to timings.getString("Fajr"),
                     "الشروق" to timings.getString("Sunrise"),
@@ -233,6 +243,11 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    parsedApiDate?.let { apiDate ->
+                        binding.tvDate.text = SimpleDateFormat(
+                            "EEEE، d MMMM yyyy", Locale("ar")
+                        ).format(apiDate)
+                    }
                     renderPrayerTimes(items, timezoneId)
                     binding.tvStatus.text =
                         "تم جلب المواقيت وفق طريقة رابطة العالم الإسلامي."
