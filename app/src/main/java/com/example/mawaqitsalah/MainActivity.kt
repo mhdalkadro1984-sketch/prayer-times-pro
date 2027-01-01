@@ -69,8 +69,15 @@ class MainActivity : AppCompatActivity() {
                     connectTimeout = 10000
                     readTimeout = 10000
                 }
-                val response = connection.inputStream.bufferedReader().use { it.readText() }
-                connection.disconnect()
+                val response = try {
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream.bufferedReader().use { it.readText() }
+                    if (status !in 200..299) throw IllegalStateException("Prayer service HTTP $status")
+                    body
+                } finally {
+                    connection.disconnect()
+                }
                 val data = JSONObject(response).getJSONObject("data")
                 val timings = data.getJSONObject("timings")
                 val timezoneId = data.getJSONObject("meta").optString("timezone", TimeZone.getDefault().id)
@@ -98,9 +105,11 @@ class MainActivity : AppCompatActivity() {
     private fun lastKnownLocation(): Location? {
         val manager = getSystemService(LOCATION_SERVICE) as LocationManager
         val providers = manager.getProviders(true)
-        return providers.asSequence().mapNotNull { provider ->
+        val newest = providers.asSequence().mapNotNull { provider ->
             try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
         }.maxByOrNull { it.time }
+        val maxAgeMillis = 2 * 60 * 60 * 1000L
+        return newest?.takeIf { System.currentTimeMillis() - it.time <= maxAgeMillis }
     }
 
     private fun renderPrayerTimes(items: List<Pair<String, String>>, timezoneId: String) {
@@ -145,15 +154,19 @@ class MainActivity : AppCompatActivity() {
         val now = java.util.Calendar.getInstance(zone)
         val currentMinutes = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
             now.get(java.util.Calendar.MINUTE)
-        val clock = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = zone }
         val upcoming = items.filter { it.first != "الشروق" }.mapNotNull { item ->
-            try {
-                val parsed = clock.parse(item.second.substringBefore(" "))
-                parsed?.let { item.first to (it.hours * 60 + it.minutes) }
-            } catch (_: Exception) { null }
+            val parts = item.second.substringBefore(" ").split(":")
+            val hour = parts.getOrNull(0)?.toIntOrNull()
+            val minute = parts.getOrNull(1)?.toIntOrNull()
+            if (hour != null && minute != null && hour in 0..23 && minute in 0..59) {
+                item.first to (hour * 60 + minute)
+            } else null
         }
         val next = upcoming.firstOrNull { it.second > currentMinutes } ?: upcoming.firstOrNull()
-        binding.tvNextPrayer.text = next?.first?.let { "الصلاة القادمة: $it" } ?: "مواقيت الصلاة"
+        val isTomorrow = upcoming.none { it.second > currentMinutes }
+        binding.tvNextPrayer.text = next?.first?.let {
+            if (isTomorrow) "الصلاة القادمة غداً: $it" else "الصلاة القادمة: $it"
+        } ?: "مواقيت الصلاة"
         binding.tvNextTime.text = next?.first?.let { name ->
             items.firstOrNull { it.first == name }?.second?.substringBefore(" ")
         } ?: "--:--"
