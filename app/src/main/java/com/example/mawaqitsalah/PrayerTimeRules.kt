@@ -21,8 +21,9 @@ internal object PrayerTimeRules {
         accuracyMeters: Float,
         nowMillis: Long
     ): Boolean {
+        if (locationTimeMillis < 0L || nowMillis < locationTimeMillis) return false
         val ageMillis = nowMillis - locationTimeMillis
-        return ageMillis in 0..MAX_LOCATION_AGE_MILLIS &&
+        return ageMillis <= MAX_LOCATION_AGE_MILLIS &&
             accuracyMeters.isFinite() &&
             accuracyMeters > 0f &&
             accuracyMeters <= MAX_LOCATION_ACCURACY_METERS
