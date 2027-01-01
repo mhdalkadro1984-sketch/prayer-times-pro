@@ -108,9 +108,15 @@ class MainActivity : AppCompatActivity() {
     private fun requestCurrentLocation() {
         cancelLocationRequest()
         val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+        // Android 12+ users may grant approximate (coarse) location only.
+        // GPS requires fine permission, so never request it in coarse-only mode.
+        val hasFinePermission = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
         val providers = try {
-            manager.getProviders(true).filter {
-                it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER
+            manager.getProviders(true).filter { provider ->
+                provider == LocationManager.NETWORK_PROVIDER ||
+                    (hasFinePermission && provider == LocationManager.GPS_PROVIDER)
             }
         } catch (_: SecurityException) {
             emptyList()
@@ -168,20 +174,26 @@ class MainActivity : AppCompatActivity() {
         }
 
         activeLocationListener = listener
-        try {
-            providers.forEach { provider ->
+        var registeredProviders = 0
+        providers.forEach { provider ->
+            try {
                 manager.requestLocationUpdates(
                     provider, 1000L, 0f, listener, Looper.getMainLooper()
                 )
+                registeredProviders++
+            } catch (_: SecurityException) {
+                // A provider can be unavailable under the granted permission level.
+            } catch (_: IllegalArgumentException) {
+                // Ignore providers not supported by this device or ROM.
             }
-            val timeout = Runnable { finishRequest(bestLocation) }
-            locationTimeout = timeout
-            mainHandler.postDelayed(timeout, 15_000L)
-        } catch (_: SecurityException) {
-            finishRequest(bestLocation)
-        } catch (_: IllegalArgumentException) {
-            finishRequest(bestLocation)
         }
+        if (registeredProviders == 0) {
+            finishRequest(bestLocation)
+            return
+        }
+        val timeout = Runnable { finishRequest(bestLocation) }
+        locationTimeout = timeout
+        mainHandler.postDelayed(timeout, 15_000L)
     }
 
     private fun cancelLocationRequest() {
