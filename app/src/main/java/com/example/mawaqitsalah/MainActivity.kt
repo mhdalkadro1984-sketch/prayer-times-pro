@@ -125,7 +125,9 @@ class MainActivity : AppCompatActivity() {
                 accuracyMeters = location.accuracy,
                 nowMillis = now
             )
-        }.maxByOrNull { it.time }
+        }.minWithOrNull(
+            compareBy<Location> { it.accuracy }.thenByDescending { it.time }
+        )
     }
 
     @Suppress("MissingPermission")
