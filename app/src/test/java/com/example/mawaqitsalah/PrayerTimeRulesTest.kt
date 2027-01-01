@@ -87,6 +87,8 @@ class PrayerTimeRulesTest {
     @Test
     fun ignoresInvalidPrayerTimesAndRejectsInvalidClockValue() {
         assertNull(PrayerTimeRules.nextPrayer(listOf("الفجر" to "29:90"), 0))
+        assertNull(PrayerTimeRules.nextPrayer(listOf("الفجر" to "05:00:xx"), 0))
+        assertNull(PrayerTimeRules.nextPrayer(listOf("الفجر" to "05:00:00:00"), 0))
         assertNull(PrayerTimeRules.nextPrayer(listOf("الفجر" to "05:00"), -1))
         assertNull(PrayerTimeRules.nextPrayer(listOf("الفجر" to "05:00"), 86_400))
     }
