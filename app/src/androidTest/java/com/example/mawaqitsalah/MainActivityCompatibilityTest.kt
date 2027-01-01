@@ -21,6 +21,7 @@ class MainActivityCompatibilityTest {
     fun mainScreenLaunchesWithCoarseLocationPermission() {
         ActivityScenario.launch(MainActivity::class.java).use {
             onView(withId(R.id.tvDate)).check(matches(isDisplayed()))
+            onView(withId(R.id.tvCountdown)).check(matches(isDisplayed()))
             onView(withId(R.id.tvStatus)).check(matches(isDisplayed()))
             onView(withId(R.id.btnRefresh)).check(matches(isDisplayed()))
         }
