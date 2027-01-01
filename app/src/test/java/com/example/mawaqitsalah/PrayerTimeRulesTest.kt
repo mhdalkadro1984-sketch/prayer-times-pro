@@ -19,6 +19,10 @@ class PrayerTimeRulesTest {
             )
         )
         assertFalse(PrayerTimeRules.isUsableLocationFix(now + 1, 10f, now))
+        assertFalse(PrayerTimeRules.isUsableLocationFix(-1L, 10f, now))
+        assertFalse(
+            PrayerTimeRules.isUsableLocationFix(Long.MAX_VALUE, 10f, Long.MIN_VALUE)
+        )
         assertFalse(PrayerTimeRules.isUsableLocationFix(now - 1, 0f, now))
         assertFalse(PrayerTimeRules.isUsableLocationFix(now - 1, Float.NaN, now))
         assertFalse(
