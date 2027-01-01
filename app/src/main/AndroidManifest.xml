@@ -12,6 +12,9 @@
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.PrayerTimesPro">
         <activity
+            android:name=".PrayerSettingsActivity"
+            android:exported="false" />
+        <activity
             android:name=".MainActivity"
             android:exported="true">
             <intent-filter>
