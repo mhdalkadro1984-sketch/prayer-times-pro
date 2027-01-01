@@ -194,7 +194,8 @@ class PrayerSettingsActivity : AppCompatActivity() {
                 }
                 val invalidDelay = iqamaInputs.entries.firstOrNull { (key, field) ->
                     val raw = field.text.toString().trim()
-                    raw.isNotBlank() && (delays[key] == null || delays[key] !in 0..180)
+                    val parsed = raw.toIntOrNull()
+                    raw.isNotBlank() && (parsed == null || parsed !in 0..180)
                 }
                 if (invalidDelay != null) {
                     invalidDelay.value.error = "أدخل رقماً من 0 إلى 180 دقيقة"
