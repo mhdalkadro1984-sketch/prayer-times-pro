@@ -193,7 +193,7 @@ class MainActivity : AppCompatActivity() {
                 if (previous == null || accuracy < previous.accuracy) {
                     bestLocation = location
                 }
-                if (accuracy <= 100f) finishRequest(location)
+                if (accuracy <= 100f) finishRequest(bestLocation)
             }
 
             override fun onProviderEnabled(provider: String) = Unit
