@@ -23,6 +23,15 @@ class PrayerSettingsActivity : AppCompatActivity() {
         const val KEY_MANUAL_CITY = "manual_city_enabled"
         const val KEY_CITY = "manual_city"
         const val KEY_COUNTRY = "manual_country"
+        const val KEY_IQAMA_FAJR = "iqama_fajr_minutes"
+        const val KEY_IQAMA_DHUHR = "iqama_dhuhr_minutes"
+        const val KEY_IQAMA_ASR = "iqama_asr_minutes"
+        const val KEY_IQAMA_MAGHRIB = "iqama_maghrib_minutes"
+        const val KEY_IQAMA_ISHA = "iqama_isha_minutes"
+        const val KEY_PRE_ALERT_ENABLED = "pre_alert_enabled"
+        const val KEY_PRE_ALERT_MINUTES = "pre_alert_minutes"
+        const val KEY_IQAMA_SPEECH = "iqama_speech_enabled"
+        const val KEY_REMINDER_SPEECH = "reminder_speech_enabled"
     }
 
     private val horizontalPadding = 22
@@ -109,8 +118,53 @@ class PrayerSettingsActivity : AppCompatActivity() {
         }
         root.addView(timezoneInput)
 
+        root.addView(label("وقت الإقامة لكل صلاة"))
         root.addView(TextView(this).apply {
-            text = "الإعداد الافتراضي هو رابطة العالم الإسلامي والمنطقة الزمنية التلقائية. لا تغيّر المنطقة الزمنية يدوياً إلا إذا كان توقيت الهاتف غير صحيح."
+            text = "أدخل عدد الدقائق بعد الأذان حسب جدول مسجدك. اترك الحقل فارغاً إذا لم تحدد وقت الإقامة بعد. الشروق لا توجد له إقامة."
+            textSize = 13f
+            setTextColor(0xFF60756B.toInt())
+            setPadding(0, 0, 0, 8)
+        })
+        val iqamaInputs = linkedMapOf(
+            KEY_IQAMA_FAJR to minutesInput("الفجر", prefs.getInt(KEY_IQAMA_FAJR, IqamaDelays.DISABLED_VALUE)),
+            KEY_IQAMA_DHUHR to minutesInput("الظهر", prefs.getInt(KEY_IQAMA_DHUHR, IqamaDelays.DISABLED_VALUE)),
+            KEY_IQAMA_ASR to minutesInput("العصر", prefs.getInt(KEY_IQAMA_ASR, IqamaDelays.DISABLED_VALUE)),
+            KEY_IQAMA_MAGHRIB to minutesInput("المغرب", prefs.getInt(KEY_IQAMA_MAGHRIB, IqamaDelays.DISABLED_VALUE)),
+            KEY_IQAMA_ISHA to minutesInput("العشاء", prefs.getInt(KEY_IQAMA_ISHA, IqamaDelays.DISABLED_VALUE))
+        )
+        iqamaInputs.values.forEach { root.addView(it) }
+
+        val iqamaSpeech = CheckBox(this).apply {
+            text = "نطق وقت الإقامة بصوت عربي"
+            isChecked = prefs.getBoolean(KEY_IQAMA_SPEECH, true)
+            setTextColor(0xFF173D30.toInt())
+        }
+        root.addView(iqamaSpeech)
+
+        root.addView(label("التنبيه قبل الأذان"))
+        val preAlertEnabled = CheckBox(this).apply {
+            text = "تفعيل التنبيه الكتابي والصوتي قبل الصلاة"
+            isChecked = prefs.getBoolean(KEY_PRE_ALERT_ENABLED, false)
+            setTextColor(0xFF173D30.toInt())
+        }
+        root.addView(preAlertEnabled)
+        val preAlertSpinner = spinner(listOf("قبل 10 دقائق", "قبل 15 دقيقة", "قبل 30 دقيقة"))
+        val storedLead = prefs.getInt(KEY_PRE_ALERT_MINUTES, 10)
+        preAlertSpinner.setSelection(listOf(10, 15, 30).indexOf(storedLead).let { if (it < 0) 0 else it })
+        preAlertSpinner.isEnabled = preAlertEnabled.isChecked
+        preAlertEnabled.setOnCheckedChangeListener { _, checked ->
+            preAlertSpinner.isEnabled = checked
+        }
+        root.addView(preAlertSpinner)
+        val reminderSpeech = CheckBox(this).apply {
+            text = "نطق عبارة: الأذان بعد كذا، تجهز للصلاة"
+            isChecked = prefs.getBoolean(KEY_REMINDER_SPEECH, true)
+            setTextColor(0xFF173D30.toInt())
+        }
+        root.addView(reminderSpeech)
+
+        root.addView(TextView(this).apply {
+            text = "الإعداد الافتراضي هو رابطة العالم الإسلامي والمنطقة الزمنية التلقائية. وقت الإقامة إعداد محلي مستقل لكل صلاة، ولا يتغير تلقائياً بتغيير طريقة الحساب."
             textSize = 13f
             setTextColor(0xFF60756B.toInt())
             setPadding(0, 14, 0, 16)
@@ -134,6 +188,18 @@ class PrayerSettingsActivity : AppCompatActivity() {
                     timezoneInput.error = "أدخل منطقة زمنية صحيحة مثل Europe/Amsterdam"
                     return@setOnClickListener
                 }
+                val delays = iqamaInputs.mapValues { (_, field) ->
+                    val raw = field.text.toString().trim()
+                    if (raw.isBlank()) null else raw.toIntOrNull()
+                }
+                val invalidDelay = iqamaInputs.entries.firstOrNull { (key, field) ->
+                    val raw = field.text.toString().trim()
+                    raw.isNotBlank() && (delays[key] == null || delays[key] !in 0..180)
+                }
+                if (invalidDelay != null) {
+                    invalidDelay.value.error = "أدخل رقماً من 0 إلى 180 دقيقة"
+                    return@setOnClickListener
+                }
                 prefs.edit()
                     .putInt(KEY_METHOD, method.id)
                     .putInt(KEY_ASR_SCHOOL, schoolSpinner.selectedItemPosition)
@@ -142,6 +208,15 @@ class PrayerSettingsActivity : AppCompatActivity() {
                     .putString(KEY_COUNTRY, country)
                     .putBoolean(KEY_MANUAL_TIMEZONE, manualTimezone.isChecked)
                     .putString(KEY_TIMEZONE_ID, timezone)
+                    .putInt(KEY_IQAMA_FAJR, delays[KEY_IQAMA_FAJR] ?: IqamaDelays.DISABLED_VALUE)
+                    .putInt(KEY_IQAMA_DHUHR, delays[KEY_IQAMA_DHUHR] ?: IqamaDelays.DISABLED_VALUE)
+                    .putInt(KEY_IQAMA_ASR, delays[KEY_IQAMA_ASR] ?: IqamaDelays.DISABLED_VALUE)
+                    .putInt(KEY_IQAMA_MAGHRIB, delays[KEY_IQAMA_MAGHRIB] ?: IqamaDelays.DISABLED_VALUE)
+                    .putInt(KEY_IQAMA_ISHA, delays[KEY_IQAMA_ISHA] ?: IqamaDelays.DISABLED_VALUE)
+                    .putBoolean(KEY_IQAMA_SPEECH, iqamaSpeech.isChecked)
+                    .putBoolean(KEY_PRE_ALERT_ENABLED, preAlertEnabled.isChecked)
+                    .putInt(KEY_PRE_ALERT_MINUTES, listOf(10, 15, 30)[preAlertSpinner.selectedItemPosition])
+                    .putBoolean(KEY_REMINDER_SPEECH, reminderSpeech.isChecked)
                     .apply()
                 Toast.makeText(this@PrayerSettingsActivity, "تم حفظ الإعدادات", Toast.LENGTH_SHORT).show()
                 finish()
@@ -156,6 +231,14 @@ class PrayerSettingsActivity : AppCompatActivity() {
             isFillViewport = true
             addView(root)
         })
+    }
+
+    private fun minutesInput(prayerName: String, storedMinutes: Int) = EditText(this).apply {
+        hint = "$prayerName: دقائق بعد الأذان (0–180)"
+        inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        setSingleLine(true)
+        setText(IqamaDelays.fromStoredMinutes(storedMinutes)?.toString().orEmpty())
+        textSize = 15f
     }
 
     private fun label(value: String) = TextView(this).apply {
