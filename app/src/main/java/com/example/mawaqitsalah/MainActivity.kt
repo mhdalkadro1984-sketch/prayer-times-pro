@@ -71,7 +71,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
-                val timings = JSONObject(response).getJSONObject("data").getJSONObject("timings")
+                val data = JSONObject(response).getJSONObject("data")
+                val timings = data.getJSONObject("timings")
+                val timezoneId = data.getJSONObject("meta").optString("timezone", TimeZone.getDefault().id)
                 val items = listOf(
                     "الفجر" to timings.getString("Fajr"),
                     "الشروق" to timings.getString("Sunrise"),
@@ -81,7 +83,7 @@ class MainActivity : AppCompatActivity() {
                     "العشاء" to timings.getString("Isha")
                 )
                 runOnUiThread {
-                    renderPrayerTimes(items)
+                    renderPrayerTimes(items, timezoneId)
                     binding.tvStatus.text = "تم جلب المواقيت وفق طريقة رابطة العالم الإسلامي."
                 }
             } catch (error: Exception) {
@@ -101,7 +103,7 @@ class MainActivity : AppCompatActivity() {
         }.maxByOrNull { it.time }
     }
 
-    private fun renderPrayerTimes(items: List<Pair<String, String>>) {
+    private fun renderPrayerTimes(items: List<Pair<String, String>>, timezoneId: String) {
         binding.prayerList.removeAllViews()
         items.forEachIndexed { index, (name, rawTime) ->
             val time = rawTime.substringBefore(" ")
@@ -139,8 +141,22 @@ class MainActivity : AppCompatActivity() {
             card.addView(row)
             binding.prayerList.addView(card)
         }
-        binding.tvNextPrayer.text = "مواقيت الصلاة لهذا اليوم"
-        binding.tvNextTime.text = items.firstOrNull()?.second ?: "--:--"
+        val zone = TimeZone.getTimeZone(timezoneId)
+        val now = java.util.Calendar.getInstance(zone)
+        val currentMinutes = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
+            now.get(java.util.Calendar.MINUTE)
+        val clock = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = zone }
+        val upcoming = items.filter { it.first != "الشروق" }.mapNotNull { item ->
+            try {
+                val parsed = clock.parse(item.second.substringBefore(" "))
+                parsed?.let { item.first to (it.hours * 60 + it.minutes) }
+            } catch (_: Exception) { null }
+        }
+        val next = upcoming.firstOrNull { it.second > currentMinutes } ?: upcoming.firstOrNull()
+        binding.tvNextPrayer.text = next?.first?.let { "الصلاة القادمة: $it" } ?: "مواقيت الصلاة"
+        binding.tvNextTime.text = next?.first?.let { name ->
+            items.firstOrNull { it.first == name }?.second?.substringBefore(" ")
+        } ?: "--:--"
     }
 
     override fun onDestroy() {
