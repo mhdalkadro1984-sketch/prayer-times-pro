@@ -48,11 +48,11 @@ class PrayerTimeRulesTest {
             "العشاء" to "19:30"
         )
 
-        val next = PrayerTimeRules.nextPrayer(items, 13 * 3600)
+        val next = PrayerTimeRules.nextPrayer(items, 6 * 3600)
 
-        assertEquals("العصر", next?.name)
-        assertEquals("15:40", next?.time)
-        assertEquals(2 * 3600 + 40 * 60, next?.secondsUntil)
+        assertEquals("الظهر", next?.name)
+        assertEquals("12:20", next?.time)
+        assertEquals(6 * 3600 + 20 * 60, next?.secondsUntil)
         assertFalse(next?.isTomorrow ?: true)
     }
 
