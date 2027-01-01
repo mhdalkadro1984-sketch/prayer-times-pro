@@ -237,11 +237,7 @@ class MainActivity : AppCompatActivity() {
         if (isFetchingPrayerTimes) return
         isFetchingPrayerTimes = true
         binding.btnRefresh.isEnabled = false
-        binding.tvLocation.text = String.format(
-            Locale.getDefault(), "الموقع: %.4f, %.4f • الدقة ±%.0f م",
-            location.latitude, location.longitude, location.accuracy
-        )
-        binding.tvStatus.text = "جارٍ حساب مواقيت اليوم..."
+        binding.tvStatus.text = "جارٍ جلب مواقيت اليوم..."
 
         executor.execute {
             try {
@@ -291,6 +287,10 @@ class MainActivity : AppCompatActivity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     isFetchingPrayerTimes = false
                     binding.btnRefresh.isEnabled = true
+                    binding.tvLocation.text = String.format(
+                        Locale.getDefault(), "الموقع: %.4f, %.4f • الدقة ±%.0f م",
+                        location.latitude, location.longitude, location.accuracy
+                    )
                     parsedApiDate?.let { apiDate ->
                         binding.tvDate.text = SimpleDateFormat(
                             "EEEE، d MMMM yyyy", Locale("ar")
@@ -308,8 +308,11 @@ class MainActivity : AppCompatActivity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     isFetchingPrayerTimes = false
                     binding.btnRefresh.isEnabled = true
-                    binding.tvStatus.text =
+                    binding.tvStatus.text = if (displayedPrayerTimes.isNotEmpty()) {
+                        "تعذر التحديث؛ المعروض آخر مواقيت تم جلبها وقد لا يكون محدثاً."
+                    } else {
                         "تعذر جلب المواقيت. تحقق من الإنترنت وحاول مجدداً."
+                    }
                 }
             }
         }
