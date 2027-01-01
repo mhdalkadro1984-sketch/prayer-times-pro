@@ -17,6 +17,7 @@ import com.google.android.material.card.MaterialCardView
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -29,6 +30,18 @@ class MainActivity : AppCompatActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activeLocationListener: LocationListener? = null
     private var locationTimeout: Runnable? = null
+    private var displayedPrayerTimes: List<Pair<String, String>> = emptyList()
+    private var prayerTimeZoneId: String = TimeZone.getDefault().id
+    private var loadedDateKey: String? = null
+    private var lastAutoRefreshDate: String? = null
+
+    private val clockTicker = object : Runnable {
+        override fun run() {
+            updateNextPrayerUi()
+            refreshPrayerTimesIfDateChanged()
+            mainHandler.postDelayed(this, 1000L)
+        }
+    }
 
     private val permissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -62,6 +75,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadPrayerTimes() {
+        cancelLocationRequest()
         if (!hasLocationPermission()) {
             permissionRequest.launch(
                 arrayOf(
@@ -98,9 +112,11 @@ class MainActivity : AppCompatActivity() {
                 null
             }
         }.filter { location ->
-            val age = now - location.time
-            val accuracy = location.accuracy
-            age in 0..(15 * 60 * 1000L) && accuracy > 0f && accuracy <= 10_000f
+            PrayerTimeRules.isUsableLocationFix(
+                locationTimeMillis = location.time,
+                accuracyMeters = location.accuracy,
+                nowMillis = now
+            )
         }.maxByOrNull { it.time }
     }
 
@@ -151,15 +167,20 @@ class MainActivity : AppCompatActivity() {
             if (result != null) {
                 fetchPrayerTimes(result)
             } else {
-                binding.tvLocation.text = "تعذر تحديد الموقع الحالي"
-                binding.tvStatus.text = "تحقق من تفعيل الموقع وحاول مجدداً."
+                binding.tvLocation.text = "تعذر تحديد موقع بدقة مقبولة"
+                binding.tvStatus.text = "لم يصل موقع حديث بدقة 10 كم أو أفضل خلال 15 ثانية. تحقق من خدمات الموقع وحاول مجدداً."
             }
         }
 
         listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
                 val accuracy = location.accuracy
-                if (accuracy <= 0f) return
+                if (!PrayerTimeRules.isUsableLocationFix(
+                        locationTimeMillis = location.time,
+                        accuracyMeters = accuracy,
+                        nowMillis = System.currentTimeMillis()
+                    )
+                ) return
                 val previous = bestLocation
                 if (previous == null || accuracy < previous.accuracy) {
                     bestLocation = location
@@ -212,8 +233,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun fetchPrayerTimes(location: Location) {
         binding.tvLocation.text = String.format(
-            Locale.getDefault(), "الموقع: %.4f, %.4f",
-            location.latitude, location.longitude
+            Locale.getDefault(), "الموقع: %.4f, %.4f • الدقة ±%.0f م",
+            location.latitude, location.longitude, location.accuracy
         )
         binding.tvStatus.text = "جارٍ حساب مواقيت اليوم..."
 
@@ -266,6 +287,9 @@ class MainActivity : AppCompatActivity() {
                             "EEEE، d MMMM yyyy", Locale("ar")
                         ).format(apiDate)
                     }
+                    prayerTimeZoneId = timezoneId
+                    displayedPrayerTimes = items
+                    loadedDateKey = dateKeyInTimeZone(timezoneId)
                     renderPrayerTimes(items, timezoneId)
                     binding.tvStatus.text =
                         "تم جلب المواقيت وفق طريقة رابطة العالم الإسلامي."
@@ -339,29 +363,68 @@ class MainActivity : AppCompatActivity() {
             binding.prayerList.addView(card)
         }
 
-        val zone = TimeZone.getTimeZone(timezoneId)
-        val now = java.util.Calendar.getInstance(zone)
-        val currentMinutes = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
-            now.get(java.util.Calendar.MINUTE)
-        val upcoming = items.filter { it.first != "الشروق" }.mapNotNull { item ->
-            val parts = item.second.substringBefore(" ").split(":")
-            val hour = parts.getOrNull(0)?.toIntOrNull()
-            val minute = parts.getOrNull(1)?.toIntOrNull()
-            if (hour != null && minute != null && hour in 0..23 && minute in 0..59) {
-                item.first to (hour * 60 + minute)
-            } else null
+        prayerTimeZoneId = timezoneId
+        displayedPrayerTimes = items
+        updateNextPrayerUi()
+    }
+
+    private fun updateNextPrayerUi() {
+        if (displayedPrayerTimes.isEmpty()) return
+        val now = Calendar.getInstance(TimeZone.getTimeZone(prayerTimeZoneId))
+        val currentSeconds = now.get(Calendar.HOUR_OF_DAY) * 3600 +
+            now.get(Calendar.MINUTE) * 60 + now.get(Calendar.SECOND)
+        val next = PrayerTimeRules.nextPrayer(displayedPrayerTimes, currentSeconds)
+        if (next == null) {
+            binding.tvNextPrayer.text = "مواقيت الصلاة"
+            binding.tvNextTime.text = "--:--"
+            binding.tvCountdown.text = "تعذر تحديد الصلاة القادمة"
+            return
         }
-        val next = upcoming.firstOrNull { it.second >= currentMinutes } ?: upcoming.firstOrNull()
-        val isTomorrow = upcoming.none { it.second >= currentMinutes }
-        binding.tvNextPrayer.text = next?.first?.let {
-            if (isTomorrow) "الصلاة القادمة غداً: $it" else "الصلاة القادمة: $it"
-        } ?: "مواقيت الصلاة"
-        binding.tvNextTime.text = next?.first?.let { name ->
-            items.firstOrNull { it.first == name }?.second?.substringBefore(" ")
-        } ?: "--:--"
+
+        binding.tvNextPrayer.text = if (next.isTomorrow) {
+            "الصلاة القادمة غداً: ${next.name}"
+        } else {
+            "الصلاة القادمة: ${next.name}"
+        }
+        binding.tvNextTime.text = next.time
+        val hours = next.secondsUntil / 3600
+        val minutes = (next.secondsUntil % 3600) / 60
+        val seconds = next.secondsUntil % 60
+        binding.tvCountdown.text = if (next.secondsUntil == 0) {
+            "حان وقت الصلاة الآن"
+        } else {
+            String.format(Locale.US, "المتبقي: %02d:%02d:%02d", hours, minutes, seconds)
+        }
+    }
+
+    private fun dateKeyInTimeZone(timeZoneId: String): String {
+        val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        formatter.timeZone = TimeZone.getTimeZone(timeZoneId)
+        return formatter.format(Date())
+    }
+
+    private fun refreshPrayerTimesIfDateChanged() {
+        val loadedDate = loadedDateKey ?: return
+        val today = dateKeyInTimeZone(prayerTimeZoneId)
+        if (today != loadedDate && lastAutoRefreshDate != today) {
+            lastAutoRefreshDate = today
+            loadPrayerTimes()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        mainHandler.removeCallbacks(clockTicker)
+        mainHandler.post(clockTicker)
+    }
+
+    override fun onPause() {
+        mainHandler.removeCallbacks(clockTicker)
+        super.onPause()
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(clockTicker)
         cancelLocationRequest()
         executor.shutdownNow()
         super.onDestroy()
