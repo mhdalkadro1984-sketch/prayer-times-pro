@@ -254,9 +254,11 @@ class PrayerSpokenReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val kind = intent?.getStringExtra(PrayerAudioScheduler.EXTRA_KIND) ?: return
         val prayer = intent.getStringExtra(PrayerAudioScheduler.EXTRA_PRAYER) ?: return
-        val pending = goAsync()
-        PrayerAudioScheduler.attachPendingResult(pending)
-        // The notification is immediate; TTS is bounded by an internal timeout.
+        if (intent.getBooleanExtra("speech_enabled", false)) {
+            val pending = goAsync()
+            PrayerAudioScheduler.attachPendingResult(pending)
+        }
+        // The notification is immediate; TTS, when enabled, is bounded by a timeout.
         PrayerAudioScheduler.showAndSpeak(context, intent)
     }
 }
