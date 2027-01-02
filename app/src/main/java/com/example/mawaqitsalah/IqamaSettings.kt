@@ -35,7 +35,7 @@ internal data class IqamaDelays(
 }
 
 internal data class PrayerReminderSettings(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     val minutesBefore: Int = 10,
     val iqamaSpeechEnabled: Boolean = true,
     val reminderSpeechEnabled: Boolean = true
