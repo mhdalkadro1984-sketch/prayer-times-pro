@@ -76,6 +76,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        PrayerBackgroundRefresh.schedule(this)
         binding.tvDate.text = "سيُحدَّد التاريخ حسب الموقع"
         binding.btnRefresh.setOnClickListener { loadPrayerTimes() }
         binding.btnSettings.setOnClickListener {
@@ -308,6 +309,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fetchPrayerTimes(location: Location) {
+        getSharedPreferences(PrayerSettingsActivity.PREFERENCES_NAME, MODE_PRIVATE).edit()
+            .putString(PrayerBackgroundRefresh.KEY_LATITUDE, location.latitude.toString())
+            .putString(PrayerBackgroundRefresh.KEY_LONGITUDE, location.longitude.toString())
+            .apply()
         val settings = currentCalculationSettings()
         val url = URL(
             "https://api.aladhan.com/v1/timings" +
