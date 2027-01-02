@@ -58,20 +58,20 @@ class PrayerSettingsActivity : AppCompatActivity() {
 
         root.addView(label("الموقع"))
         val manualCity = CheckBox(this).apply {
-            text = "اختيار البلد والمدينة يدوياً بدلاً من GPS"
+            text = "إدخال الإحداثيات يدوياً دون GPS (يعمل دون إنترنت)"
             isChecked = prefs.getBoolean(KEY_MANUAL_CITY, false)
             setTextColor(0xFF173D30.toInt())
         }
         root.addView(manualCity)
         val cityInput = EditText(this).apply {
-            hint = "اسم المدينة، مثال: Damascus"
+            hint = "خط العرض Latitude، مثال: 33.5138"
             setSingleLine(true)
             setText(prefs.getString(KEY_CITY, ""))
             isEnabled = manualCity.isChecked
             textSize = 15f
         }
         val countryInput = EditText(this).apply {
-            hint = "اسم البلد، مثال: Syria"
+            hint = "خط الطول Longitude، مثال: 36.2765"
             setSingleLine(true)
             setText(prefs.getString(KEY_COUNTRY, ""))
             isEnabled = manualCity.isChecked
@@ -180,7 +180,7 @@ class PrayerSettingsActivity : AppCompatActivity() {
         root.addView(reminderSpeech)
 
         root.addView(TextView(this).apply {
-            text = "الإعداد الافتراضي هو رابطة العالم الإسلامي والمنطقة الزمنية التلقائية. وقت الإقامة إعداد محلي مستقل لكل صلاة، ولا يتغير تلقائياً بتغيير طريقة الحساب."
+            text = "تُحسب المواقيت فلكياً على الهاتف دون إنترنت. عند اختيار GPS يلزم استقبال الأقمار الصناعية؛ ويمكن إدخال الإحداثيات يدوياً. المنطقة الزمنية تلقائية من الهاتف أو يدوياً."
             textSize = 13f
             setTextColor(0xFF60756B.toInt())
             setPadding(0, 14, 0, 16)
@@ -193,9 +193,14 @@ class PrayerSettingsActivity : AppCompatActivity() {
                 val city = cityInput.text.toString().trim()
                 val country = countryInput.text.toString().trim()
                 val timezone = timezoneInput.text.toString().trim()
-                if (manualCity.isChecked && (city.isBlank() || country.isBlank())) {
-                    if (city.isBlank()) cityInput.error = "أدخل اسم المدينة"
-                    if (country.isBlank()) countryInput.error = "أدخل اسم البلد"
+                val latitude = city.toDoubleOrNull()
+                val longitude = country.toDoubleOrNull()
+                if (manualCity.isChecked &&
+                    (latitude == null || longitude == null ||
+                        latitude !in -90.0..90.0 || longitude !in -180.0..180.0)
+                ) {
+                    cityInput.error = "أدخل خط عرض بين -90 و90"
+                    countryInput.error = "أدخل خط طول بين -180 و180"
                     return@setOnClickListener
                 }
                 if (manualTimezone.isChecked &&
