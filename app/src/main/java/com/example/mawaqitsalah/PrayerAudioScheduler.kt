@@ -39,7 +39,7 @@ internal object PrayerAudioScheduler {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         // Cancel our complete, fixed set first so changing preferences cannot
         // leave stale reminders armed.
-        repeat(prayerNames.size * 2) { index ->
+        repeat(prayerNames.size * 4) { index ->
             manager.cancel(pendingIntent(context, REQUEST_BASE + index, null, null, 0))
         }
 
@@ -57,29 +57,35 @@ internal object PrayerAudioScheduler {
         )
         val now = System.currentTimeMillis()
 
-        prayerNames.forEachIndexed { index, prayer ->
-            val rawTime = items.firstOrNull { it.first == prayer }?.second ?: return@forEachIndexed
-            val prayerAt = PrayerReminderTimeRules.prayerTimeMillis(
-                rawTime, timezoneId, now
-            ) ?: return@forEachIndexed
-            if (preAlertEnabled) {
-                val trigger = prayerAt - leadMinutes * 60_000L
-                if (trigger > now) {
-                    arm(
-                        context, manager, REQUEST_BASE + index * 2, trigger,
-                        "pre_alert", prayer, leadMinutes, reminderSpeechEnabled
-                    )
+        // Keep reminders armed across midnight even when persistent notifications
+        // are disabled or notification permission is unavailable. Each delivered
+        // reminder refreshes this rolling two-day window.
+        for (dayOffset in 0..1) {
+            prayerNames.forEachIndexed { index, prayer ->
+                val rawTime = items.firstOrNull { it.first == prayer }?.second ?: return@forEachIndexed
+                val prayerAt = PrayerReminderTimeRules.prayerTimeMillis(
+                    rawTime, timezoneId, now, dayOffset
+                ) ?: return@forEachIndexed
+                val requestBase = REQUEST_BASE + dayOffset * prayerNames.size * 2 + index * 2
+                if (preAlertEnabled) {
+                    val trigger = prayerAt - leadMinutes * 60_000L
+                    if (trigger > now) {
+                        arm(
+                            context, manager, requestBase, trigger,
+                            "pre_alert", prayer, leadMinutes, reminderSpeechEnabled
+                        )
+                    }
                 }
-            }
-            val storedDelay = prefs.getInt(iqamaKeys[index], IqamaDelays.DISABLED_VALUE)
-            val delay = IqamaDelays.fromStoredMinutes(storedDelay)
-            if (delay != null) {
-                val trigger = prayerAt + delay * 60_000L
-                if (trigger > now) {
-                    arm(
-                        context, manager, REQUEST_BASE + index * 2 + 1, trigger,
-                        "iqama", prayer, delay, iqamaSpeechEnabled
-                    )
+                val storedDelay = prefs.getInt(iqamaKeys[index], IqamaDelays.DISABLED_VALUE)
+                val delay = IqamaDelays.fromStoredMinutes(storedDelay)
+                if (delay != null) {
+                    val trigger = prayerAt + delay * 60_000L
+                    if (trigger > now) {
+                        arm(
+                            context, manager, requestBase + 1, trigger,
+                            "iqama", prayer, delay, iqamaSpeechEnabled
+                        )
+                    }
                 }
             }
         }
@@ -240,5 +246,8 @@ class PrayerSpokenReminderReceiver : BroadcastReceiver() {
         val pending = if (intent.getBooleanExtra("speech_enabled", false)) goAsync() else null
         // Each asynchronous TTS operation owns its own receiver result and timeout.
         PrayerAudioScheduler.showAndSpeak(context, intent, pending)
+        // Re-arm the rolling window after every reminder. This keeps future
+        // days covered even if countdown notifications are turned off.
+        PrayerPersistentNotifications.refreshFromCache(context)
     }
 }
