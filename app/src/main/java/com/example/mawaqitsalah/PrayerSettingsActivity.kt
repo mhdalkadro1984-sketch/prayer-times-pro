@@ -34,6 +34,7 @@ class PrayerSettingsActivity : AppCompatActivity() {
         const val KEY_REMINDER_SPEECH = "reminder_speech_enabled"
         const val KEY_COUNTDOWN_NOTIFICATION = "countdown_notification_enabled"
         const val KEY_SCHEDULE_NOTIFICATION = "schedule_notification_enabled"
+        const val KEY_HIJRI_OFFSET = "hijri_calendar_offset_days"
     }
 
     private val horizontalPadding = 22
@@ -119,6 +120,18 @@ class PrayerSettingsActivity : AppCompatActivity() {
             timezoneInput.isEnabled = checked
         }
         root.addView(timezoneInput)
+
+        root.addView(label("ضبط التقويم الهجري"))
+        root.addView(TextView(this).apply {
+            text = "قد يختلف بدء الشهر الهجري يوماً حسب رؤية الهلال. اختر الإزاحة التي توافق التقويم المحلي لديك."
+            textSize = 13f
+            setTextColor(0xFF60756B.toInt())
+        })
+        val hijriOffsetSpinner = spinner(listOf("دون تعديل", "تقديم يوم واحد", "تأخير يوم واحد"))
+        hijriOffsetSpinner.setSelection(
+            when (prefs.getInt(KEY_HIJRI_OFFSET, 0)) { 1 -> 1; -1 -> 2; else -> 0 }
+        )
+        root.addView(hijriOffsetSpinner)
 
         root.addView(label("وقت الإقامة لكل صلاة"))
         root.addView(TextView(this).apply {
@@ -241,6 +254,7 @@ class PrayerSettingsActivity : AppCompatActivity() {
                     .putBoolean(KEY_REMINDER_SPEECH, reminderSpeech.isChecked)
                     .putBoolean(KEY_COUNTDOWN_NOTIFICATION, countdownNotification.isChecked)
                     .putBoolean(KEY_SCHEDULE_NOTIFICATION, scheduleNotification.isChecked)
+                    .putInt(KEY_HIJRI_OFFSET, when (hijriOffsetSpinner.selectedItemPosition) { 1 -> 1; 2 -> -1; else -> 0 })
                     .apply()
                 PrayerPersistentNotifications.refreshFromCache(this@PrayerSettingsActivity)
                 Toast.makeText(this@PrayerSettingsActivity, "تم حفظ الإعدادات", Toast.LENGTH_SHORT).show()
