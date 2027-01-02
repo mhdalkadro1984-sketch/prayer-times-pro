@@ -2,6 +2,7 @@ package com.example.mawaqitsalah
 
 import android.icu.util.IslamicCalendar
 import android.icu.util.ULocale
+import android.icu.util.TimeZone as IcuTimeZone
 import java.text.SimpleDateFormat
 import java.util.GregorianCalendar
 import java.util.Locale
@@ -89,7 +90,7 @@ internal object IslamicOccasions {
     }
 
     private fun islamicCalendar(timeMillis: Long, timezoneId: String, offsetDays: Int): IslamicCalendar {
-        val zone = TimeZone.getTimeZone(timezoneId)
+        val zone = IcuTimeZone.getTimeZone(timezoneId)
         require(zone.id == timezoneId) { "Invalid time zone" }
         return IslamicCalendar(zone, ULocale("ar")).apply {
             timeInMillis = timeMillis
