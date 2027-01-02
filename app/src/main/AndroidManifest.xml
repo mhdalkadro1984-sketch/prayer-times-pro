@@ -17,6 +17,9 @@
             android:name=".PrayerNotificationReceiver"
             android:exported="false" />
         <receiver
+            android:name=".PrayerSpokenReminderReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".PrayerNotificationBootReceiver"
             android:enabled="true"
             android:exported="true">
