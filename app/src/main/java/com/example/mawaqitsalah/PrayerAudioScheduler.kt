@@ -15,10 +15,6 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import java.util.Calendar
-import java.util.GregorianCalendar
-import java.util.Locale
-import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -58,7 +54,6 @@ internal object PrayerAudioScheduler {
             PrayerSettingsActivity.KEY_IQAMA_MAGHRIB,
             PrayerSettingsActivity.KEY_IQAMA_ISHA
         )
-        val zone = TimeZone.getTimeZone(timezoneId)
         val now = System.currentTimeMillis()
 
         prayerNames.forEachIndexed { index, prayer ->
