@@ -208,7 +208,7 @@ class PrayerSettingsActivity : AppCompatActivity() {
                     val raw = field.text.toString().trim()
                     if (raw.isBlank()) null else raw.toIntOrNull()
                 }
-                val invalidDelay = iqamaInputs.entries.firstOrNull { (key, field) ->
+                val invalidDelay = iqamaInputs.entries.firstOrNull { (_, field) ->
                     val raw = field.text.toString().trim()
                     val parsed = raw.toIntOrNull()
                     raw.isNotBlank() && (parsed == null || parsed !in 0..180)
