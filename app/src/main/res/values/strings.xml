@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">مواقيت الصلاة</string>
+    <string name="location_permission_title">إذن الموقع</string>
+    <string name="location_permission_message">يلزم السماح بالموقع لجلب مواقيت الصلاة لموقعك الحالي. عند رفض الإذن، لن يتمكن التطبيق من تحديد مواقيت موقعك.</string>
+</resources>

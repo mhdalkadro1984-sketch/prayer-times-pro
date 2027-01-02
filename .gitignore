@@ -1,0 +1,19 @@
+# Android / Gradle generated files
+.gradle/
+**/build/
+local.properties
+
+# IDE and operating-system files
+.idea/
+*.iml
+.DS_Store
+
+# Signing material: never commit private release keys or passwords
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.pem
+keystore.properties
+signing.properties
