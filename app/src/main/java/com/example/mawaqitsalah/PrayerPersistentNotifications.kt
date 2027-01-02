@@ -60,19 +60,18 @@ internal object PrayerPersistentNotifications {
                 PrayerSettingsActivity.KEY_SCHEDULE_NOTIFICATION, true
             )
         )
-        if (!hasNotificationPermission(context)) {
-            cancelAll(context)
-            return
-        }
-
         val raw = prefs.getString(KEY_CACHED_TIMES, null)
         val timezoneId = prefs.getString(KEY_CACHED_TIMEZONE, TimeZone.getDefault().id)
             ?: TimeZone.getDefault().id
         val items = parseTimes(raw)
-        if (items.isNotEmpty()) {
-            PrayerAudioScheduler.schedule(context, items, timezoneId)
-        }
+        // Spoken reminders are independent of notification permission. The
+        // receiver still attempts TTS if Android notification access is denied.
+        PrayerAudioScheduler.schedule(context, items, timezoneId)
         if (items.isEmpty()) {
+            cancelAll(context)
+            return
+        }
+        if (!hasNotificationPermission(context)) {
             cancelAll(context)
             return
         }
