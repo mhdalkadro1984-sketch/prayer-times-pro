@@ -325,6 +325,7 @@ class MainActivity : AppCompatActivity() {
                         Locale.getDefault(), "الموقع: %.4f, %.4f", location.latitude, location.longitude
                     )
                     binding.tvDate.text = SimpleDateFormat("EEEE، d MMMM yyyy", Locale("ar")).format(Date(now))
+                    renderIslamicOccasions(timezoneId)
                     prayerTimeZoneId = timezoneId
                     lastLoadedCalculationSettings = settings
                     lastLoadedLocationSelectionKey = locationKey
@@ -344,6 +345,48 @@ class MainActivity : AppCompatActivity() {
                     binding.tvStatus.text = "تعذر الحساب. تحقق من الإحداثيات والمنطقة الزمنية."
                 }
             }
+        }
+    }
+
+    private fun renderIslamicOccasions(timezoneId: String) {
+        val prefs = getSharedPreferences(PrayerSettingsActivity.PREFERENCES_NAME, MODE_PRIVATE)
+        val offset = prefs.getInt(PrayerSettingsActivity.KEY_HIJRI_OFFSET, 0).coerceIn(-1, 1)
+        val now = System.currentTimeMillis()
+        binding.tvHijriDate.text = IslamicOccasions.hijriDate(now, timezoneId, offset)
+        val (today, upcoming) = IslamicOccasions.todayAndUpcoming(now, timezoneId, offset)
+        binding.tvTodayOccasion.text = today?.let {
+            "مناسبة اليوم: ${it.name} — ${it.hijriDate}"
+        } ?: "مناسبة اليوم: لا توجد مناسبة محددة في التقويم"
+        binding.upcomingOccasions.removeAllViews()
+        upcoming.forEach { event ->
+            val card = MaterialCardView(this).apply {
+                radius = 14f
+                cardElevation = 0f
+                setCardBackgroundColor(0xFFF2F6F3.toInt())
+                layoutParams = android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = 10 }
+            }
+            val content = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(12, 10, 12, 10)
+            }
+            content.addView(TextView(this).apply {
+                text = event.name
+                textSize = 15f
+                setTextColor(0xFF173D30.toInt())
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            content.addView(TextView(this).apply {
+                text = "${event.hijriDate}  •  ${event.gregorianDate}"
+                textSize = 12f
+                setTextColor(0xFF137A5B.toInt())
+            })
+            if (event.note.isNotBlank()) content.addView(TextView(this).apply {
+                text = event.note
+                textSize = 11f
+                setTextColor(0xFF60756B.toInt())
+            })
+            card.addView(content)
+            binding.upcomingOccasions.addView(card)
         }
     }
 
