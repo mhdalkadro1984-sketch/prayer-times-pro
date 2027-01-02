@@ -39,8 +39,9 @@ gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
 ## التحقق الآلي
 
-- آخر تشغيل موثّق على commit `dd9ce762d3b48e3530810b4c8adb979c7b732b95`: [GitHub Actions run 101](https://github.com/mhdalkadro1984-sketch/prayer-times-pro/actions/runs/53220996370).
+- آخر تشغيل موثّق: [GitHub Actions run 102](https://github.com/mhdalkadro1984-sketch/prayer-times-pro/actions/runs/53221587239) على commit `76a9f4ccea481394eff23f121895a05796c967b5`، واكتمل بنجاح.
 - نجح بناء Debug APK واختبارات الوحدات، ونجحت اختبارات تشغيل الشاشة على محاكيات Android API 24 و28 و33 و34.
+- أُنتج ملف Debug تجريبي ضمن Artifact باسم `prayer-times-pro-debug`؛ لا يُعد إصدار Release أو حزمة مثبتة ومختبرة على جهاز فعلي.
 - نجاح المحاكيات لا يغني عن اختبار GPS والإشعارات والقيود الخاصة بالشركة المصنّعة على جهاز فعلي.
 
 ## حدود النسخة الحالية
