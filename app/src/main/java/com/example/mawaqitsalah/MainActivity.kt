@@ -73,6 +73,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        requestExactAlarmAccessIfNeeded()
         binding.tvDate.text = "سيُحدَّد التاريخ حسب الموقع"
         binding.btnRefresh.setOnClickListener { loadPrayerTimes() }
         binding.btnSettings.setOnClickListener {
@@ -96,6 +97,23 @@ class MainActivity : AppCompatActivity() {
             notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             PrayerPersistentNotifications.refreshFromCache(this)
+        }
+    }
+
+    private fun requestExactAlarmAccessIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val enabled = getSharedPreferences(PrayerSettingsActivity.PREFERENCES_NAME, MODE_PRIVATE)
+            .getBoolean(PrayerSettingsActivity.KEY_ADHAN_ENABLED, true)
+        if (!enabled) return
+        val alarms = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+        if (alarms.canScheduleExactAlarms()) return
+        binding.tvStatus.text = "لضمان تشغيل الأذان في وقته، فعّل إذن المنبّهات الدقيقة من إعدادات النظام."
+        try {
+            startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = android.net.Uri.parse("package:$packageName")
+            })
+        } catch (_: Exception) {
+            // The scheduler retains its inexact fallback if this settings page is unavailable.
         }
     }
 
@@ -490,6 +508,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        PrayerPersistentNotifications.refreshFromCache(this)
         mainHandler.removeCallbacks(clockTicker)
         mainHandler.post(clockTicker)
         val currentSettings = currentCalculationSettings()

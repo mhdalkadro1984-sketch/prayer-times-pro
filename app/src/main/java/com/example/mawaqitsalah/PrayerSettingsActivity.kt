@@ -32,6 +32,7 @@ class PrayerSettingsActivity : AppCompatActivity() {
         const val KEY_PRE_ALERT_MINUTES = "pre_alert_minutes"
         const val KEY_IQAMA_SPEECH = "iqama_speech_enabled"
         const val KEY_REMINDER_SPEECH = "reminder_speech_enabled"
+        const val KEY_ADHAN_ENABLED = "original_adhan_enabled"
         const val KEY_COUNTDOWN_NOTIFICATION = "countdown_notification_enabled"
         const val KEY_SCHEDULE_NOTIFICATION = "schedule_notification_enabled"
         const val KEY_HIJRI_OFFSET = "hijri_calendar_offset_days"
@@ -170,6 +171,14 @@ class PrayerSettingsActivity : AppCompatActivity() {
         }
         root.addView(scheduleNotification)
 
+        root.addView(label("الأذان الأصلي"))
+        val originalAdhan = CheckBox(this).apply {
+            text = "تشغيل تسجيل الأذان الأصلي عند دخول وقت الصلاة"
+            isChecked = prefs.getBoolean(KEY_ADHAN_ENABLED, true)
+            setTextColor(0xFF173D30.toInt())
+        }
+        root.addView(originalAdhan)
+
         root.addView(label("التنبيه قبل الأذان"))
         val preAlertEnabled = CheckBox(this).apply {
             text = "تفعيل التنبيه الكتابي والصوتي قبل الصلاة"
@@ -252,6 +261,7 @@ class PrayerSettingsActivity : AppCompatActivity() {
                     .putBoolean(KEY_PRE_ALERT_ENABLED, preAlertEnabled.isChecked)
                     .putInt(KEY_PRE_ALERT_MINUTES, listOf(10, 15, 30)[preAlertSpinner.selectedItemPosition])
                     .putBoolean(KEY_REMINDER_SPEECH, reminderSpeech.isChecked)
+                    .putBoolean(KEY_ADHAN_ENABLED, originalAdhan.isChecked)
                     .putBoolean(KEY_COUNTDOWN_NOTIFICATION, countdownNotification.isChecked)
                     .putBoolean(KEY_SCHEDULE_NOTIFICATION, scheduleNotification.isChecked)
                     .putInt(KEY_HIJRI_OFFSET, when (hijriOffsetSpinner.selectedItemPosition) { 1 -> 1; 2 -> -1; else -> 0 })

@@ -25,11 +25,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 internal object PrayerAudioScheduler {
     const val ACTION_SPEAK = "com.example.mawaqitsalah.action.SPEAK_PRAYER_REMINDER"
+    const val ACTION_PLAY_ADHAN = "com.example.mawaqitsalah.action.PLAY_ADHAN"
     const val EXTRA_KIND = "reminder_kind"
     const val EXTRA_PRAYER = "reminder_prayer"
     const val EXTRA_MINUTES = "reminder_minutes"
     private const val CHANNEL_ID = "prayer_spoken_reminders"
     private const val REQUEST_BASE = 4200
+    private const val ADHAN_REQUEST_BASE = 5200
     private val prayerNames = listOf("الفجر", "الظهر", "العصر", "المغرب", "العشاء")
 
     fun schedule(context: Context, items: List<Pair<String, String>>, timezoneId: String) {
@@ -85,6 +87,64 @@ internal object PrayerAudioScheduler {
                             context, manager, requestBase + 1, trigger,
                             "iqama", prayer, delay, iqamaSpeechEnabled
                         )
+                    }
+                }
+            }
+        }
+        scheduleAdhan(context, manager, items, timezoneId, now)
+    }
+
+    private fun scheduleAdhan(
+        context: Context,
+        manager: AlarmManager,
+        items: List<Pair<String, String>>,
+        timezoneId: String,
+        now: Long
+    ) {
+        PrayerAdhanRules.prayerNames.forEachIndexed { index, prayer ->
+            val requestCode = ADHAN_REQUEST_BASE + index
+            val pending = PendingIntent.getBroadcast(
+                context, requestCode,
+                Intent(context, PrayerAdhanReceiver::class.java).apply {
+                    action = ACTION_PLAY_ADHAN
+                    putExtra(EXTRA_PRAYER, prayer)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            manager.cancel(pending)
+            pending.cancel()
+        }
+        val enabled = context.getSharedPreferences(
+            PrayerSettingsActivity.PREFERENCES_NAME, Context.MODE_PRIVATE
+        ).getBoolean(PrayerSettingsActivity.KEY_ADHAN_ENABLED, true)
+        if (!enabled) return
+        for (dayOffset in 0..1) {
+            PrayerAdhanRules.prayerNames.forEachIndexed { index, prayer ->
+                val rawTime = items.firstOrNull { it.first == prayer }?.second ?: return@forEachIndexed
+                val trigger = PrayerReminderTimeRules.prayerTimeMillis(
+                    rawTime, timezoneId, now, dayOffset
+                ) ?: return@forEachIndexed
+                if (trigger <= now) return@forEachIndexed
+                val requestCode = ADHAN_REQUEST_BASE + dayOffset * PrayerAdhanRules.prayerNames.size + index
+                val pending = PendingIntent.getBroadcast(
+                    context, requestCode,
+                    Intent(context, PrayerAdhanReceiver::class.java).apply {
+                        action = ACTION_PLAY_ADHAN
+                        putExtra(EXTRA_PRAYER, prayer)
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
+                        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
+                    } else {
+                        manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
+                    }
+                } catch (_: SecurityException) {
+                    try {
+                        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
+                    } catch (_: SecurityException) {
+                        // Android may defer or deny background alarms; refresh on next app launch.
                     }
                 }
             }
