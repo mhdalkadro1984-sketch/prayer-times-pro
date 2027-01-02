@@ -69,6 +69,9 @@ internal object PrayerPersistentNotifications {
         val timezoneId = prefs.getString(KEY_CACHED_TIMEZONE, TimeZone.getDefault().id)
             ?: TimeZone.getDefault().id
         val items = parseTimes(raw)
+        if (items.isNotEmpty()) {
+            PrayerAudioScheduler.schedule(context, items, timezoneId)
+        }
         if (items.isEmpty()) {
             cancelAll(context)
             return
