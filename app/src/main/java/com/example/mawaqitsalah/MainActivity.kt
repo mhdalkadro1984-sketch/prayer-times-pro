@@ -151,7 +151,7 @@ class MainActivity : AppCompatActivity() {
         }
         // Reject stale or low-quality fixes rather than silently calculating
         // timings for a potentially distant or outdated location.
-        return providers.asSequence().mapNotNull { provider ->
+        return providers.asSequence().filter { it == LocationManager.GPS_PROVIDER }.mapNotNull { provider ->
             try {
                 manager.getLastKnownLocation(provider)
             } catch (_: SecurityException) {
