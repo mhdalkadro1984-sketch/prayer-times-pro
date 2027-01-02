@@ -1,20 +1,26 @@
 package com.example.mawaqitsalah
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
-import java.time.ZoneId
+import java.util.Calendar
+import java.util.GregorianCalendar
+import java.util.TimeZone
 
 class IslamicOccasionsTest {
+    private fun fixedMillis(): Long =
+        GregorianCalendar(TimeZone.getTimeZone("Europe/Amsterdam")).apply {
+            clear()
+            set(2027, Calendar.JANUARY, 2, 12, 0, 0)
+        }.timeInMillis
+
     @Test
     fun returnsHijriDateAndUpcomingOccasionsOffline() {
-        val zone = ZoneId.of("Europe/Amsterdam")
-        val millis = LocalDate.of(2027, 1, 2).atStartOfDay(zone).toInstant().toEpochMilli()
+        val millis = fixedMillis()
+        val zoneId = "Europe/Amsterdam"
 
-        val hijri = IslamicOccasions.hijriDate(millis, zone.id)
-        val (today, upcoming) = IslamicOccasions.todayAndUpcoming(millis, zone.id)
+        val hijri = IslamicOccasions.hijriDate(millis, zoneId)
+        val (_, upcoming) = IslamicOccasions.todayAndUpcoming(millis, zoneId)
 
         assertTrue(hijri.endsWith("هـ"))
         assertFalse(upcoming.isEmpty())
@@ -24,10 +30,10 @@ class IslamicOccasionsTest {
 
     @Test
     fun oneDayAdjustmentChangesHijriDate() {
-        val zone = ZoneId.of("Europe/Amsterdam")
-        val millis = LocalDate.of(2027, 1, 2).atStartOfDay(zone).toInstant().toEpochMilli()
-        val normal = IslamicOccasions.hijriDate(millis, zone.id, 0)
-        val advanced = IslamicOccasions.hijriDate(millis, zone.id, 1)
+        val millis = fixedMillis()
+        val zoneId = "Europe/Amsterdam"
+        val normal = IslamicOccasions.hijriDate(millis, zoneId, 0)
+        val advanced = IslamicOccasions.hijriDate(millis, zoneId, 1)
         assertFalse(normal == advanced)
     }
 }
