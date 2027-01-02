@@ -32,6 +32,8 @@ class PrayerSettingsActivity : AppCompatActivity() {
         const val KEY_PRE_ALERT_MINUTES = "pre_alert_minutes"
         const val KEY_IQAMA_SPEECH = "iqama_speech_enabled"
         const val KEY_REMINDER_SPEECH = "reminder_speech_enabled"
+        const val KEY_COUNTDOWN_NOTIFICATION = "countdown_notification_enabled"
+        const val KEY_SCHEDULE_NOTIFICATION = "schedule_notification_enabled"
     }
 
     private val horizontalPadding = 22
@@ -141,10 +143,24 @@ class PrayerSettingsActivity : AppCompatActivity() {
         }
         root.addView(iqamaSpeech)
 
+        root.addView(label("الإشعارات الدائمة"))
+        val countdownNotification = CheckBox(this).apply {
+            text = "إظهار عداد حي دائم للوقت المتبقي للصلاة القادمة"
+            isChecked = prefs.getBoolean(KEY_COUNTDOWN_NOTIFICATION, true)
+            setTextColor(0xFF173D30.toInt())
+        }
+        root.addView(countdownNotification)
+        val scheduleNotification = CheckBox(this).apply {
+            text = "إظهار قائمة دائمة بمواقيت الصلوات الخمس"
+            isChecked = prefs.getBoolean(KEY_SCHEDULE_NOTIFICATION, true)
+            setTextColor(0xFF173D30.toInt())
+        }
+        root.addView(scheduleNotification)
+
         root.addView(label("التنبيه قبل الأذان"))
         val preAlertEnabled = CheckBox(this).apply {
             text = "تفعيل التنبيه الكتابي والصوتي قبل الصلاة"
-            isChecked = prefs.getBoolean(KEY_PRE_ALERT_ENABLED, false)
+            isChecked = prefs.getBoolean(KEY_PRE_ALERT_ENABLED, true)
             setTextColor(0xFF173D30.toInt())
         }
         root.addView(preAlertEnabled)
@@ -218,7 +234,10 @@ class PrayerSettingsActivity : AppCompatActivity() {
                     .putBoolean(KEY_PRE_ALERT_ENABLED, preAlertEnabled.isChecked)
                     .putInt(KEY_PRE_ALERT_MINUTES, listOf(10, 15, 30)[preAlertSpinner.selectedItemPosition])
                     .putBoolean(KEY_REMINDER_SPEECH, reminderSpeech.isChecked)
+                    .putBoolean(KEY_COUNTDOWN_NOTIFICATION, countdownNotification.isChecked)
+                    .putBoolean(KEY_SCHEDULE_NOTIFICATION, scheduleNotification.isChecked)
                     .apply()
+                PrayerPersistentNotifications.refreshFromCache(this@PrayerSettingsActivity)
                 Toast.makeText(this@PrayerSettingsActivity, "تم حفظ الإعدادات", Toast.LENGTH_SHORT).show()
                 finish()
             }
