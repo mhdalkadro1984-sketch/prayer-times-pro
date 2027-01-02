@@ -63,7 +63,9 @@ internal object PrayerAudioScheduler {
 
         prayerNames.forEachIndexed { index, prayer ->
             val rawTime = items.firstOrNull { it.first == prayer }?.second ?: return@forEachIndexed
-            val prayerAt = prayerTimeMillis(rawTime, zone, now) ?: return@forEachIndexed
+            val prayerAt = PrayerReminderTimeRules.prayerTimeMillis(
+                rawTime, timezoneId, now
+            ) ?: return@forEachIndexed
             if (preAlertEnabled) {
                 val trigger = prayerAt - leadMinutes * 60_000L
                 if (trigger > now) {
@@ -85,23 +87,6 @@ internal object PrayerAudioScheduler {
                 }
             }
         }
-    }
-
-    private fun prayerTimeMillis(rawTime: String, zone: TimeZone, nowMillis: Long): Long? {
-        val time = rawTime.substringBefore(' ').trim()
-        val parts = time.split(':')
-        if (parts.size !in 2..3) return null
-        val hour = parts[0].toIntOrNull() ?: return null
-        val minute = parts[1].toIntOrNull() ?: return null
-        val second = if (parts.size == 3) parts[2].toIntOrNull() ?: return null else 0
-        if (hour !in 0..23 || minute !in 0..59 || second !in 0..59) return null
-        return GregorianCalendar(zone, Locale.US).apply {
-            timeInMillis = nowMillis
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, second)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
     }
 
     private fun arm(
