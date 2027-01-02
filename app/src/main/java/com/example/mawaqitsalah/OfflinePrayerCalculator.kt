@@ -60,7 +60,7 @@ internal object OfflinePrayerCalculator {
         val fajr = hourAngle(julian, latitude, -p.fajr)
         val isha = if (p.ishaMinutes > 0) null else hourAngle(julian, latitude, -p.isha)
         val asrFactor = if (settings.asrSchool == PrayerCalculationSettings.AsrSchool.HANAFI) 2.0 else 1.0
-        val asrAltitude = -atan(1.0 / (asrFactor + tan(abs(Math.toRadians(latitude - solarDeclination(julian))))))
+        val asrAltitude = atan(1.0 / (asrFactor + tan(abs(Math.toRadians(latitude - solarDeclination(julian))))))
         val asr = hourAngleForAltitude(julian, latitude, Math.toDegrees(asrAltitude))
         val values = listOf(
             "الفجر" to (noon - (fajr ?: 1.5)),
@@ -68,9 +68,9 @@ internal object OfflinePrayerCalculator {
             "الظهر" to (noon + 0.0),
             "العصر" to (noon + (asr ?: 3.0)),
             "المغرب" to (noon + (sunrise ?: 6.0)),
-            "العشاء" to (noon + (sunrise ?: 6.0) + (isha ?: if (p.ishaMinutes > 0) p.ishaMinutes / 60.0 else 1.5))
+            "العشاء" to (noon + (isha ?: (sunrise ?: 6.0) + if (p.ishaMinutes > 0) p.ishaMinutes / 60.0 else 1.5))
         )
-        return values.mapIndexed { index, pair ->
+        return values.map { pair ->
             val hours = pair.second
             pair.first to formatHours(hours)
         }
@@ -91,7 +91,7 @@ internal object OfflinePrayerCalculator {
     private fun solarNoon(jd: Double, longitude: Double): Double {
         val t = (jd - 2451545.0) / 36525.0
         val eq = equationOfTime(t)
-        return 12.0 - longitude / 15.0 - eq
+        return 12.0 - longitude / 15.0 - eq / 60.0
     }
 
     private fun equationOfTime(t: Double): Double {
