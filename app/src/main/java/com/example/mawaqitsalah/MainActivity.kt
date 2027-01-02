@@ -494,6 +494,7 @@ class MainActivity : AppCompatActivity() {
         mainHandler.post(clockTicker)
         val currentSettings = currentCalculationSettings()
         val prefs = getSharedPreferences(PrayerSettingsActivity.PREFERENCES_NAME, MODE_PRIVATE)
+        renderIslamicOccasions(prayerTimeZoneId)
         val currentLocationKey = if (prefs.getBoolean(PrayerSettingsActivity.KEY_MANUAL_CITY, false)) "manual" else "gps"
         if (lastLoadedCalculationSettings != null &&
             (lastLoadedCalculationSettings != currentSettings ||
