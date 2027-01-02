@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.scrollTo
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
@@ -22,9 +23,6 @@ class MainActivityCompatibilityTest {
 
     @Test
     fun mainScreenLaunchesWithCoarseLocationPermission() {
-        // MainActivity requests notification permission on Android 13+.
-        // Grant it before launch so the system permission dialog does not
-        // take focus away from Espresso's activity-resumed assertions.
         if (Build.VERSION.SDK_INT >= 33) {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             val packageName = instrumentation.targetContext.packageName
@@ -35,13 +33,18 @@ class MainActivityCompatibilityTest {
         }
 
         ActivityScenario.launch(MainActivity::class.java).use {
-            onView(withId(R.id.tvDate)).check(matches(isDisplayed()))
-            onView(withId(R.id.tvHijriDate)).check(matches(isDisplayed()))
-            onView(withId(R.id.tvTodayOccasion)).check(matches(isDisplayed()))
-            onView(withId(R.id.upcomingOccasions)).check(matches(isDisplayed()))
-            onView(withId(R.id.tvCountdown)).check(matches(isDisplayed()))
-            onView(withId(R.id.tvStatus)).check(matches(isDisplayed()))
-            onView(withId(R.id.btnRefresh)).check(matches(isDisplayed()))
+            // The screen is a ScrollView; explicitly bring each assertion into view.
+            listOf(
+                R.id.tvDate,
+                R.id.tvHijriDate,
+                R.id.tvTodayOccasion,
+                R.id.upcomingOccasions,
+                R.id.tvCountdown,
+                R.id.tvStatus,
+                R.id.btnRefresh
+            ).forEach { viewId ->
+                onView(withId(viewId)).perform(scrollTo()).check(matches(isDisplayed()))
+            }
         }
     }
 }
