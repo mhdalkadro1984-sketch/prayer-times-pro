@@ -6,6 +6,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.widget.TextView
@@ -44,6 +45,12 @@ class MainActivity : AppCompatActivity() {
         private const val AUTO_REFRESH_RETRY_INTERVAL_MILLIS = 5 * 60 * 1000L
     }
 
+    private val notificationPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) PrayerPersistentNotifications.refreshFromCache(this)
+    }
+
     private val clockTicker = object : Runnable {
         override fun run() {
             updateNextPrayerUi()
@@ -74,6 +81,15 @@ class MainActivity : AppCompatActivity() {
             startActivity(android.content.Intent(this, PrayerSettingsActivity::class.java))
         }
         loadPrayerTimes()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                this, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            PrayerPersistentNotifications.refreshFromCache(this)
+        }
     }
 
     private fun hasLocationPermission(): Boolean {
@@ -373,6 +389,9 @@ class MainActivity : AppCompatActivity() {
                     lastLoadedCalculationSettings = calculationSettings
                     lastLoadedLocationSelectionKey = locationSelectionKey
                     displayedPrayerTimes = items
+                    PrayerPersistentNotifications.updatePrayerTimes(
+                        this@MainActivity, items, timezoneId
+                    )
                     loadedDateKey = apiDateKey ?: dateKeyInTimeZone(timezoneId)
                     renderPrayerTimes(items, timezoneId)
                     val methodName = PrayerCalculationSettings.METHODS
