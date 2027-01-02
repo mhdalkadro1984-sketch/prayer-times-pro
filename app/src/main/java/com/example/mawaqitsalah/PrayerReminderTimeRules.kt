@@ -7,7 +7,8 @@ import java.util.TimeZone
 
 /** Pure date/time conversion used by local reminder scheduling and unit tests. */
 internal object PrayerReminderTimeRules {
-    fun prayerTimeMillis(rawTime: String, timezoneId: String, nowMillis: Long): Long? {
+    fun prayerTimeMillis(rawTime: String, timezoneId: String, nowMillis: Long, dayOffset: Int = 0): Long? {
+        if (dayOffset !in 0..1) return null;
         val time = rawTime.substringBefore(' ').trim()
         val parts = time.split(':')
         if (parts.size !in 2..3) return null
@@ -19,6 +20,7 @@ internal object PrayerReminderTimeRules {
         if (zone.id != timezoneId && timezoneId != "GMT") return null
         return GregorianCalendar(zone, Locale.US).apply {
             timeInMillis = nowMillis
+            if (dayOffset != 0) add(Calendar.DAY_OF_YEAR, dayOffset)
             set(Calendar.HOUR_OF_DAY, hour)
             set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, second)
