@@ -173,7 +173,7 @@ internal object PrayerPersistentNotifications {
         val notification = NotificationCompat.Builder(context, CHANNEL_SCHEDULE)
             .setSmallIcon(R.drawable.ic_prayer_times)
             .setContentTitle("مواقيت الصلوات اليوم")
-            .setContentText(lines.replace('\n', ' • '))
+             .setContentText(lines.replace("\n", " • "))
             .setStyle(NotificationCompat.BigTextStyle().bigText(lines))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
