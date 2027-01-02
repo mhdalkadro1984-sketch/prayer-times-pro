@@ -38,7 +38,51 @@
             android:textSize="15sp"
             android:gravity="center"
             android:layout_marginTop="6dp"
-            android:layout_marginBottom="22dp"/>
+            android:layout_marginBottom="8dp"/>
+        <TextView
+            android:id="@+id/tvHijriDate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="التاريخ الهجري"
+            android:textColor="#137A5B"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:layout_marginBottom="14dp"/>
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="#FFFFFF"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="1dp">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="المناسبات الدينية"
+                    android:textColor="#0B3D32"
+                    android:textSize="19sp"
+                    android:textStyle="bold"/>
+                <TextView
+                    android:id="@+id/tvTodayOccasion"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="مناسبة اليوم"
+                    android:textColor="#137A5B"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:layout_marginTop="10dp"/>
+                <LinearLayout
+                    android:id="@+id/upcomingOccasions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"/>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
