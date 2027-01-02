@@ -15,8 +15,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.example.mawaqitsalah.databinding.ActivityMainBinding
 import com.google.android.material.card.MaterialCardView
-import java.net.HttpURLConnection
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -24,7 +22,6 @@ import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
-import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -76,7 +73,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        PrayerBackgroundRefresh.schedule(this)
         binding.tvDate.text = "سيُحدَّد التاريخ حسب الموقع"
         binding.btnRefresh.setOnClickListener { loadPrayerTimes() }
         binding.btnSettings.setOnClickListener {
@@ -116,34 +112,32 @@ class MainActivity : AppCompatActivity() {
     private fun loadPrayerTimes() {
         if (isFetchingPrayerTimes) return
         cancelLocationRequest()
-        val locationPrefs = getSharedPreferences(PrayerSettingsActivity.PREFERENCES_NAME, MODE_PRIVATE)
-        if (locationPrefs.getBoolean(PrayerSettingsActivity.KEY_MANUAL_CITY, false)) {
-            val city = locationPrefs.getString(PrayerSettingsActivity.KEY_CITY, "").orEmpty().trim()
-            val country = locationPrefs.getString(PrayerSettingsActivity.KEY_COUNTRY, "").orEmpty().trim()
-            if (city.isBlank() || country.isBlank()) {
-                binding.tvLocation.text = "أكمل اسم المدينة والبلد في الإعدادات"
-                binding.tvStatus.text = "لم يتم تحديد موقع يدوي صالح."
+        val prefs = getSharedPreferences(PrayerSettingsActivity.PREFERENCES_NAME, MODE_PRIVATE)
+        if (prefs.getBoolean(PrayerSettingsActivity.KEY_MANUAL_CITY, false)) {
+            val latitude = prefs.getString(PrayerSettingsActivity.KEY_CITY, "").orEmpty().toDoubleOrNull()
+            val longitude = prefs.getString(PrayerSettingsActivity.KEY_COUNTRY, "").orEmpty().toDoubleOrNull()
+            if (latitude == null || longitude == null || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) {
+                binding.tvLocation.text = "أدخل إحداثيات صحيحة من الإعدادات"
+                binding.tvStatus.text = "يعمل التطبيق دون إنترنت؛ أدخل خط العرض والطول أو فعّل GPS."
                 return
             }
-            fetchPrayerTimesByCity(city, country)
+            fetchPrayerTimes(Location("manual").apply {
+                this.latitude = latitude
+                this.longitude = longitude
+                accuracy = 0f
+                time = System.currentTimeMillis()
+            })
             return
         }
         if (!hasLocationPermission()) {
-            permissionRequest.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
-            )
+            permissionRequest.launch(arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ))
             return
         }
-
         val cached = lastKnownLocation()
-        if (cached != null) {
-            fetchPrayerTimes(cached)
-        } else {
-            requestCurrentLocation()
-        }
+        if (cached != null) fetchPrayerTimes(cached) else requestCurrentLocation()
     }
 
     @Suppress("MissingPermission")
@@ -185,8 +179,7 @@ class MainActivity : AppCompatActivity() {
         ) == PackageManager.PERMISSION_GRANTED
         val providers = try {
             manager.getProviders(true).filter { provider ->
-                provider == LocationManager.NETWORK_PROVIDER ||
-                    (hasFinePermission && provider == LocationManager.GPS_PROVIDER)
+                hasFinePermission && provider == LocationManager.GPS_PROVIDER
             }
         } catch (_: SecurityException) {
             emptyList()
@@ -309,156 +302,49 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fetchPrayerTimes(location: Location) {
-        getSharedPreferences(PrayerSettingsActivity.PREFERENCES_NAME, MODE_PRIVATE).edit()
-            .putString(PrayerBackgroundRefresh.KEY_LATITUDE, location.latitude.toString())
-            .putString(PrayerBackgroundRefresh.KEY_LONGITUDE, location.longitude.toString())
-            .apply()
-        val settings = currentCalculationSettings()
-        val url = URL(
-            "https://api.aladhan.com/v1/timings" +
-                "?latitude=${location.latitude}&longitude=${location.longitude}&${settings.toApiQuery()}"
-        )
-        val description = String.format(
-            Locale.getDefault(), "الموقع: %.4f, %.4f • الدقة ±%.0f م",
-            location.latitude, location.longitude, location.accuracy
-        )
-        fetchPrayerTimes(url, description, settings, "gps")
-    }
-
-    private fun fetchPrayerTimesByCity(city: String, country: String) {
-        val settings = currentCalculationSettings()
-        val encodedCity = java.net.URLEncoder.encode(city, "UTF-8")
-        val encodedCountry = java.net.URLEncoder.encode(country, "UTF-8")
-        val url = URL(
-            "https://api.aladhan.com/v1/timingsByCity" +
-                "?city=$encodedCity&country=$encodedCountry&${settings.toApiQuery()}"
-        )
-        fetchPrayerTimes(url, "الموقع المختار: $city، $country", settings, "city:$city|$country")
-    }
-
-    private fun fetchPrayerTimes(
-        url: URL,
-        locationDescription: String,
-        calculationSettings: PrayerCalculationSettings,
-        locationSelectionKey: String
-    ) {
         if (isFetchingPrayerTimes) return
         isFetchingPrayerTimes = true
         binding.btnRefresh.isEnabled = false
-        binding.tvStatus.text = "جارٍ جلب مواقيت اليوم..."
-
+        binding.tvStatus.text = "جارٍ حساب المواقيت محلياً دون إنترنت..."
+        val settings = currentCalculationSettings()
+        val timezoneId = if (settings.timeZoneMode == PrayerCalculationSettings.TimeZoneMode.MANUAL) {
+            requireNotNull(settings.manualTimeZoneId)
+        } else TimeZone.getDefault().id
+        val locationKey = if (location.provider == "manual") "manual" else "gps"
         executor.execute {
             try {
-                val connection = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    instanceFollowRedirects = true
-                    connectTimeout = 15000
-                    readTimeout = 15000
-                    setRequestProperty("Accept", "application/json")
-                }
-                val response = try {
-                    val status = connection.responseCode
-                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    if (status !in 200..299) {
-                        throw IllegalStateException("Prayer service HTTP $status")
-                    }
-                    body
-                } finally {
-                    connection.disconnect()
-                }
-
-                val data = JSONObject(response).getJSONObject("data")
-                val timings = data.getJSONObject("timings")
-                val timezoneId = if (
-                    calculationSettings.timeZoneMode == PrayerCalculationSettings.TimeZoneMode.MANUAL
-                ) {
-                    requireNotNull(calculationSettings.manualTimeZoneId)
-                } else {
-                    data.getJSONObject("meta")
-                        .optString("timezone", TimeZone.getDefault().id)
-                }
-                val apiDate = data.optJSONObject("date")
-                val parsedApiDate = parseApiDate(apiDate)
-                val apiDateKey = parseApiDateKey(apiDate)
-                val items = listOf(
-                    "الفجر" to timings.getString("Fajr"),
-                    "الشروق" to timings.getString("Sunrise"),
-                    "الظهر" to timings.getString("Dhuhr"),
-                    "العصر" to timings.getString("Asr"),
-                    "المغرب" to timings.getString("Maghrib"),
-                    "العشاء" to timings.getString("Isha")
+                val now = System.currentTimeMillis()
+                val items = OfflinePrayerCalculator.calculate(
+                    location.latitude, location.longitude, now, timezoneId, settings
                 )
-
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     isFetchingPrayerTimes = false
                     binding.btnRefresh.isEnabled = true
-                    binding.tvLocation.text = locationDescription
-                    parsedApiDate?.let { apiDate ->
-                        binding.tvDate.text = SimpleDateFormat(
-                            "EEEE، d MMMM yyyy", Locale("ar")
-                        ).format(apiDate)
-                    }
-                    prayerTimeZoneId = timezoneId
-                    lastLoadedCalculationSettings = calculationSettings
-                    lastLoadedLocationSelectionKey = locationSelectionKey
-                    displayedPrayerTimes = items
-                    PrayerPersistentNotifications.updatePrayerTimes(
-                        this@MainActivity, items, timezoneId
+                    binding.tvLocation.text = String.format(
+                        Locale.getDefault(), "الموقع: %.4f, %.4f", location.latitude, location.longitude
                     )
-                    loadedDateKey = apiDateKey ?: dateKeyInTimeZone(timezoneId)
+                    binding.tvDate.text = SimpleDateFormat("EEEE، d MMMM yyyy", Locale("ar")).format(Date(now))
+                    prayerTimeZoneId = timezoneId
+                    lastLoadedCalculationSettings = settings
+                    lastLoadedLocationSelectionKey = locationKey
+                    displayedPrayerTimes = items
+                    PrayerPersistentNotifications.updatePrayerTimes(this@MainActivity, items, timezoneId)
+                    loadedDateKey = dateKeyInTimeZone(timezoneId)
                     renderPrayerTimes(items, timezoneId)
-                    val methodName = PrayerCalculationSettings.METHODS
-                        .firstOrNull { it.id == calculationSettings.methodId }?.nameArabic
+                    val methodName = PrayerCalculationSettings.METHODS.firstOrNull { it.id == settings.methodId }?.nameArabic
                         ?: "طريقة الحساب المختارة"
-                    binding.tvStatus.text = "تم جلب المواقيت وفق $methodName."
+                    binding.tvStatus.text = "حُسبت المواقيت على الجهاز دون اتصال بالإنترنت وفق $methodName."
                 }
             } catch (_: Exception) {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     isFetchingPrayerTimes = false
                     binding.btnRefresh.isEnabled = true
-                    binding.tvStatus.text = if (displayedPrayerTimes.isNotEmpty()) {
-                        "تعذر التحديث؛ المعروض آخر مواقيت تم جلبها وقد لا يكون محدثاً."
-                    } else {
-                        "تعذر جلب المواقيت. تحقق من الإنترنت وحاول مجدداً."
-                    }
+                    binding.tvStatus.text = "تعذر الحساب. تحقق من الإحداثيات والمنطقة الزمنية."
                 }
             }
         }
-    }
-
-    private fun parseApiDateKey(date: JSONObject?): String? {
-        val raw = date?.optJSONObject("gregorian")?.optString("date").orEmpty()
-        if (raw.isBlank()) return null
-        val parsed = try {
-            SimpleDateFormat("dd-MM-yyyy", Locale.US).apply {
-                isLenient = false
-            }.parse(raw)
-        } catch (_: Exception) {
-            null
-        } ?: return null
-        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(parsed)
-    }
-
-    private fun parseApiDate(date: JSONObject?): Date? {
-        val candidates = listOf(
-            "dd MMM yyyy" to date?.optString("readable").orEmpty(),
-            "dd-MM-yyyy" to date?.optJSONObject("gregorian")?.optString("date").orEmpty()
-        )
-        candidates.forEach { (pattern, value) ->
-            if (value.isBlank()) return@forEach
-            val parsed = try {
-                SimpleDateFormat(pattern, Locale.US).apply {
-                    isLenient = false
-                }.parse(value)
-            } catch (_: Exception) {
-                null
-            }
-            if (parsed != null) return parsed
-        }
-        return null
     }
 
     private fun renderPrayerTimes(items: List<Pair<String, String>>, timezoneId: String) {
@@ -565,12 +451,7 @@ class MainActivity : AppCompatActivity() {
         mainHandler.post(clockTicker)
         val currentSettings = currentCalculationSettings()
         val prefs = getSharedPreferences(PrayerSettingsActivity.PREFERENCES_NAME, MODE_PRIVATE)
-        val currentLocationKey = if (prefs.getBoolean(PrayerSettingsActivity.KEY_MANUAL_CITY, false)) {
-            "city:${prefs.getString(PrayerSettingsActivity.KEY_CITY, "").orEmpty().trim()}|" +
-                prefs.getString(PrayerSettingsActivity.KEY_COUNTRY, "").orEmpty().trim()
-        } else {
-            "gps"
-        }
+        val currentLocationKey = if (prefs.getBoolean(PrayerSettingsActivity.KEY_MANUAL_CITY, false)) "manual" else "gps"
         if (lastLoadedCalculationSettings != null &&
             (lastLoadedCalculationSettings != currentSettings ||
                 lastLoadedLocationSelectionKey != currentLocationKey) &&
