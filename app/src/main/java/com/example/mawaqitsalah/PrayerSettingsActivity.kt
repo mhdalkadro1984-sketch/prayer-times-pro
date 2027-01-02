@@ -33,6 +33,7 @@ class PrayerSettingsActivity : AppCompatActivity() {
         const val KEY_IQAMA_SPEECH = "iqama_speech_enabled"
         const val KEY_REMINDER_SPEECH = "reminder_speech_enabled"
         const val KEY_ADHAN_ENABLED = "original_adhan_enabled"
+        const val KEY_EXACT_ALARM_PROMPTED = "exact_alarm_permission_prompted"
         const val KEY_COUNTDOWN_NOTIFICATION = "countdown_notification_enabled"
         const val KEY_SCHEDULE_NOTIFICATION = "schedule_notification_enabled"
         const val KEY_HIJRI_OFFSET = "hijri_calendar_offset_days"

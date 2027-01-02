@@ -102,11 +102,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun requestExactAlarmAccessIfNeeded() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        val enabled = getSharedPreferences(PrayerSettingsActivity.PREFERENCES_NAME, MODE_PRIVATE)
-            .getBoolean(PrayerSettingsActivity.KEY_ADHAN_ENABLED, true)
+        val prefs = getSharedPreferences(PrayerSettingsActivity.PREFERENCES_NAME, MODE_PRIVATE)
+        val enabled = prefs.getBoolean(PrayerSettingsActivity.KEY_ADHAN_ENABLED, true)
         if (!enabled) return
         val alarms = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
         if (alarms.canScheduleExactAlarms()) return
+        if (prefs.getBoolean(PrayerSettingsActivity.KEY_EXACT_ALARM_PROMPTED, false)) return
+        prefs.edit().putBoolean(PrayerSettingsActivity.KEY_EXACT_ALARM_PROMPTED, true).apply()
         binding.tvStatus.text = "لضمان تشغيل الأذان في وقته، فعّل إذن المنبّهات الدقيقة من إعدادات النظام."
         try {
             startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {

@@ -101,18 +101,20 @@ internal object PrayerAudioScheduler {
         timezoneId: String,
         now: Long
     ) {
-        PrayerAdhanRules.prayerNames.forEachIndexed { index, prayer ->
-            val requestCode = ADHAN_REQUEST_BASE + index
-            val pending = PendingIntent.getBroadcast(
-                context, requestCode,
-                Intent(context, PrayerAdhanReceiver::class.java).apply {
-                    action = ACTION_PLAY_ADHAN
-                    putExtra(EXTRA_PRAYER, prayer)
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            manager.cancel(pending)
-            pending.cancel()
+        for (dayOffset in 0..1) {
+            PrayerAdhanRules.prayerNames.forEachIndexed { index, prayer ->
+                val requestCode = ADHAN_REQUEST_BASE + dayOffset * PrayerAdhanRules.prayerNames.size + index
+                val pending = PendingIntent.getBroadcast(
+                    context, requestCode,
+                    Intent(context, PrayerAdhanReceiver::class.java).apply {
+                        action = ACTION_PLAY_ADHAN
+                        putExtra(EXTRA_PRAYER, prayer)
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                manager.cancel(pending)
+                pending.cancel()
+            }
         }
         val enabled = context.getSharedPreferences(
             PrayerSettingsActivity.PREFERENCES_NAME, Context.MODE_PRIVATE
