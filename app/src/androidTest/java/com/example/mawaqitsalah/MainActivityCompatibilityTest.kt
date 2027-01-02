@@ -23,9 +23,20 @@ class MainActivityCompatibilityTest {
 
     @Test
     fun mainScreenLaunchesWithCoarseLocationPermission() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val packageName = instrumentation.targetContext.packageName
+
+        // MainActivity requests exact-alarm access on Android 12+. Grant the
+        // app-op in the emulator so the system Settings page does not cover the
+        // activity while this smoke test verifies the app's own UI.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val descriptor = instrumentation.uiAutomation.executeShellCommand(
+                "cmd appops set $packageName SCHEDULE_EXACT_ALARM allow"
+            )
+            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
+        }
+
         if (Build.VERSION.SDK_INT >= 33) {
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val packageName = instrumentation.targetContext.packageName
             val descriptor = instrumentation.uiAutomation.executeShellCommand(
                 "pm grant $packageName android.permission.POST_NOTIFICATIONS"
             )
