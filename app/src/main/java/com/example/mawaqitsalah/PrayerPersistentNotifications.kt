@@ -43,6 +43,10 @@ internal object PrayerPersistentNotifications {
             .edit()
             .putString(KEY_CACHED_TIMES, array.toString())
             .putString(KEY_CACHED_TIMEZONE, timezoneId)
+            .putString(
+                PrayerBackgroundRefresh.KEY_LAST_SUCCESSFUL_DATE,
+                PrayerBackgroundRefresh.dateKey(timezoneId)
+            )
             .apply()
         refreshFromCache(context)
     }
