@@ -136,7 +136,11 @@ internal object PrayerAudioScheduler {
         )
     }
 
-    fun showAndSpeak(context: Context, intent: Intent?) {
+    fun showAndSpeak(
+        context: Context,
+        intent: Intent?,
+        pendingResult: BroadcastReceiver.PendingResult? = null
+    ) {
         val kind = intent?.getStringExtra(EXTRA_KIND) ?: return
         val prayer = intent.getStringExtra(EXTRA_PRAYER) ?: return
         val minutes = intent.getIntExtra(EXTRA_MINUTES, 0)
@@ -163,7 +167,7 @@ internal object PrayerAudioScheduler {
         } catch (_: SecurityException) {
             // Text-to-speech may still run if notification permission was revoked.
         }
-        if (speechEnabled) speakArabic(context, text)
+        if (speechEnabled && pendingResult != null) speakArabic(context, text, pendingResult)
     }
 
     private fun createChannel(context: Context) {
@@ -178,8 +182,11 @@ internal object PrayerAudioScheduler {
         )
     }
 
-    private fun speakArabic(context: Context, text: String) {
-        val pendingResult = activeResult.get() ?: return
+    private fun speakArabic(
+        context: Context,
+        text: String,
+        pendingResult: BroadcastReceiver.PendingResult
+    ) {
         val finished = AtomicBoolean(false)
         val timeout = Handler(Looper.getMainLooper())
         lateinit var tts: TextToSpeech
@@ -188,7 +195,6 @@ internal object PrayerAudioScheduler {
             timeout.removeCallbacksAndMessages(null)
             try { tts.shutdown() } catch (_: Exception) { }
             try { pendingResult.finish() } catch (_: Exception) { }
-            activeResult.compareAndSet(pendingResult, null)
         }
         timeout.postDelayed({ finish() }, 20_000L)
         tts = TextToSpeech(context.applicationContext) { status ->
@@ -225,21 +231,14 @@ internal object PrayerAudioScheduler {
         }
     }
 
-    private val activeResult = java.util.concurrent.atomic.AtomicReference<BroadcastReceiver.PendingResult?>()
-    fun attachPendingResult(result: BroadcastReceiver.PendingResult) {
-        activeResult.set(result)
-    }
 }
 
 class PrayerSpokenReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        val kind = intent?.getStringExtra(PrayerAudioScheduler.EXTRA_KIND) ?: return
-        val prayer = intent.getStringExtra(PrayerAudioScheduler.EXTRA_PRAYER) ?: return
-        if (intent.getBooleanExtra("speech_enabled", false)) {
-            val pending = goAsync()
-            PrayerAudioScheduler.attachPendingResult(pending)
-        }
-        // The notification is immediate; TTS, when enabled, is bounded by a timeout.
-        PrayerAudioScheduler.showAndSpeak(context, intent)
+        intent?.getStringExtra(PrayerAudioScheduler.EXTRA_KIND) ?: return
+        intent.getStringExtra(PrayerAudioScheduler.EXTRA_PRAYER) ?: return
+        val pending = if (intent.getBooleanExtra("speech_enabled", false)) goAsync() else null
+        // Each asynchronous TTS operation owns its own receiver result and timeout.
+        PrayerAudioScheduler.showAndSpeak(context, intent, pending)
     }
 }
