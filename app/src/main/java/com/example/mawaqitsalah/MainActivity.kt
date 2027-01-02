@@ -69,6 +69,7 @@ class MainActivity : AppCompatActivity() {
             binding.tvLocation.text = "تعذر تحديد الموقع"
             binding.tvStatus.text = "اسمح بالوصول إلى الموقع لحساب المواقيت بدقة."
         }
+        requestNotificationPermissionIfNeeded()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,6 +82,15 @@ class MainActivity : AppCompatActivity() {
             startActivity(android.content.Intent(this, PrayerSettingsActivity::class.java))
         }
         loadPrayerTimes()
+        val manualCitySelected = getSharedPreferences(
+            PrayerSettingsActivity.PREFERENCES_NAME, MODE_PRIVATE
+        ).getBoolean(PrayerSettingsActivity.KEY_MANUAL_CITY, false)
+        if (hasLocationPermission() || manualCitySelected) {
+            requestNotificationPermissionIfNeeded()
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(
                 this, Manifest.permission.POST_NOTIFICATIONS
